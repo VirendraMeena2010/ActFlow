@@ -379,6 +379,19 @@ Process:
 
 The synchronization checkpoint must only advance after the corresponding data has been safely processed.
 
+#### Bounded and resumable pagination
+
+A synchronization invocation reads a bounded number of provider pages. When the budget is exhausted while the provider still reports a continuation, the read is **not** a checkpoint: ActFlow stores the provider's own continuation for the page that was not read, together with the query it belongs to (the `startHistoryId` of a history query, or the profile `historyId` captured before a full listing's first page), and the checkpoint stays where it was. The next invocation resumes at that page.
+
+Consequences that must be preserved by any future change:
+
+- The continuation is written only after the pages already read are committed, so a crash can lose progress but can never skip records.
+- A resuming full listing commits the baseline captured at its first page, so changes that arrived during the scan are replayed rather than missed.
+- An unusable page token or an expired history cursor restarts that read from a fresh baseline; re-reading is idempotent, so this wastes work at worst.
+- A transient provider failure keeps the continuation for the next attempt and is never reported as a completed sync.
+- A continuation belongs to one mailbox and is discarded if it cannot be proven replayable (unknown mode, missing query cursor, or older than the configured freshness window).
+- Two interleaved syncs can never lower a committed checkpoint.
+
 ## 6.5 Email thread reconstruction
 
 Gmail organizes messages into threads.

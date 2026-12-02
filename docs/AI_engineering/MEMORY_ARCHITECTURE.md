@@ -17,6 +17,21 @@ This document defines the memory architecture of ActFlow.
 
 ActFlow must maintain useful business context across conversations, operational activities, and different calendar days.
 
+The memory system must support four explicitly defined access scopes:
+
+| Scope | Owner | Read Access | Write Access |
+|---|---|---|---|
+| Admin Private | Specific Admin identity and organization | That same current Admin in that organization | That same current Admin in that organization |
+| Employee Private | Individual employee | Individual employee only | Individual employee only |
+| Workspace-Shared | Workspace | Authorized workspace employees | Organization Admin only |
+| Organization-Shared | Organization | Authorized organization members | Authorized creation; creator controls mutations |
+
+Workspace-shared writes, including delete, exclude/restore, and supersede, are Admin-only. Organization-shared creation and creator mutation permissions remain as accepted in ADR-013; no Admin-only restriction is added. The confirmed distinction supersedes contradictory draft statements elsewhere in this specification (ADR-015).
+
+Implemented API scope values are `private` (employee-private), `admin_private`, `workspace`, and `organization`. Admin-private and organization-shared Admin requests can use organization context without an employee workspace. Admin workspace-shared operations require explicit matching organization/workspace context. Employee requests require their authorized assigned workspace. Admin-private ownership includes both `owner_user_id` and `organization_id` in every visibility/mutation path; another Admin or another organization is not an ownership override.
+
+Legacy records are not relabeled or backfilled. Shared assistant context excludes both private scopes and rejects missing/malformed grounding dependencies. Source/index persistence and PostgreSQL search execution remain subject to live database validation; current offline tests do not establish semantic-vector retrieval or external extraction readiness.
+
 A founder should not need to repeatedly explain:
 
 - Their business.
@@ -41,6 +56,7 @@ The architecture prioritizes:
 6. Correction and supersession.
 7. Separation between conversation history and business memory.
 8. User control over retained information.
+9. Backend-enforced memory isolation between scopes.
 
 # 2. CORE MEMORY PRINCIPLES
 
@@ -99,161 +115,93 @@ The system should retrieve only information relevant to the current request.
 
 A question about today's meetings should not require loading the complete history of the user's business.
 
-## 2.6 Memory Must Respect Authorization Boundaries
+## 2.6 Memory Scope Enforcement
 
-Memory retrieval must respect:
+Memory scope must be enforced through backend authorization and retrieval filtering.
 
-- User identity.
-- Workspace ownership.
-- Conversation environment.
-- Resource permissions.
-- Data retention policies.
+Never rely on system prompts or frontend visibility to enforce memory privacy.
+
+The following must be impossible through normal application APIs and assistant retrieval:
+
+1. Employee A retrieving Employee B's private memory.
+2. An admin retrieving an employee's private memory without an explicitly authorized access mechanism.
+3. One admin retrieving another admin's private memory.
+4. Employee assistants retrieving Admin Private Memory.
+5. Admin assistants automatically retrieving employee private memories.
+6. Employees accessing another workspace's private or workspace-shared memory.
+7. Employees modifying Organization-Shared Memory.
+
+Do not introduce an admin override that silently bypasses private-memory isolation.
 
 # 3. MEMORY ARCHITECTURE OVERVIEW
 
-ActFlow uses a hierarchical memory architecture consisting of four primary layers.
+ActFlow supports four explicitly defined memory access scopes.
 
-<escape>```mermaid
-flowchart TB
-    A["ActFlow Memory System"]
+## 3.1 Admin Private Memory
 
-    A --> B["1. Founder Profile"]
-    A --> C["2. Business Knowledge"]
-    A --> D["3. Recent Operations"]
-    A --> E["4. Ephemeral Context"]
+**Purpose:** Each organization's Administrator has their own private memory within that specific organization.
 
-    B --> B1["Preferences"]
-    B --> B2["Working Patterns"]
-    B --> B3["Communication Preferences"]
+There is exactly ONE Admin per organization/company.
 
-    C --> C1["Business Information"]
-    C --> C2["Initiatives"]
-    C --> C3["Relationships"]
-    C --> C4["Strategic Decisions"]
+- Admin Private Memory belongs to that organization's Admin within that specific organization.
+- Accessible only to that Admin through that organization's Admin Portal assistant.
+- It is NOT globally personal across organizations.
+- If the same individual administers multiple organizations, each organization has separate Admin Private Memory.
+- Employees cannot access it.
+- Other organization members cannot access it.
+- An assistant operating in another organization must never retrieve it.
 
-    D --> D1["Recent Decisions"]
-    D --> D2["Operational Activity"]
-    D --> D3["Pending Work"]
-    D --> D4["Recent Events"]
+## 3.2 Employee Private Memory
 
-    E --> E1["Active Workflow State"]
-    E --> E2["Temporary Tool Results"]
-    E --> E3["Meeting Scratchpad"]
+**Purpose:** Each employee has their own private memory.
 
-    B --> F["Context Retrieval"]
-    C --> F
-    D --> F
-    E --> F
+- Employees can create, read, update and delete their own private memories.
+- Accessible only through that employee's assistant.
+- Other employees cannot access it.
+- Organization Owners and Admins cannot automatically access it.
+- Admin assistants must never retrieve it.
 
-    F --> G["Daily Assistant"]
-    F --> H["General Assistant"]
-    F --> I["Scheduled Workflows"]
-    F --> J["Action Workflows"]
-```</escape>
+## 3.3 Workspace-Shared Memory
 
-## 3.1 Layer 1 — Founder Profile
+**Purpose:** Shared within a specific workspace.
 
-**Purpose:** Preserve relatively stable information about how the founder works and communicates.
+- Accessible to authorized members of that workspace (read-only).
+- Not automatically accessible to other workspaces.
+- Access permissions follow the workspace authorization policy.
+- **Write permissions: Organization Admin only.** Organization Admin can create, read, update, supersede and delete workspace-shared memories.
+- Authorized employees who belong to that workspace can read workspace-shared memories.
+- Employees CANNOT create, edit, update, supersede or delete workspace-shared memories.
+- Employees must never gain write permissions through workspace membership or designation.
 
-Examples:
+## 3.4 Organization-Shared Memory
 
-- Preferred timezone.
-- Working hours.
-- Communication preferences.
-- Important contacts.
-- Preferred meeting arrangements.
-- Decision-making preferences.
-- Explicitly stated working preferences.
+**Purpose:** Contains official company-wide knowledge, such as:
 
-Characteristics:
+- Company rules.
+- Organizational policies.
+- General operating procedures.
+- Company-wide guidelines.
+- Organizational decisions.
+- Shared business context.
 
-- Long-lived.
-- Relatively low update frequency.
-- High reuse across workflows.
-- Strong preference for user-confirmed information.
+**Permissions:**
 
-Example:
+- Available across authorized workspaces.
+- Employees can read authorized organization-shared memory.
+- Employees cannot create, edit, supersede or delete official organization-shared memory.
+- **Only the Organization Admin can create, update, supersede or delete it.**
+- All modifications must be auditable.
 
-The founder prefers concise email drafts with a professional but natural tone.
+## 3.5 Memory Scope Matrix
 
-This preference may influence email drafting across multiple conversations.
+| Scope | Owner | Read Access | Write Access | Modify Authority |
+|---|---|---|---|---|
+| Admin Private | Organization Admin | Organization Admin only | Organization Admin only | Organization Admin only |
+| Employee Private | Individual employee | Individual employee only | Individual employee only | Individual employee only |
+| Workspace-Shared | Workspace | Authorized workspace employees | Organization Admin only | Organization Admin only |
+| Organization-Shared | Organization | Authorized organization members | Organization Admin only | Organization Admin only |
 
-## 3.2 Layer 2 — Business Knowledge
-
-**Purpose:** Preserve information about the user's business and strategic environment.
-
-Examples:
-
-- Business description.
-- Product definitions.
-- Active initiatives.
-- Business objectives.
-- Important partners.
-- Customer relationships.
-- Ongoing deals.
-- Strategic decisions.
-- Business constraints.
-
-Characteristics:
-
-- Long-lived but changeable.
-- May be updated as business circumstances evolve.
-- Requires source references.
-- Should support relationships between related records.
-
-Example:
-
-An initiative is currently focused on launching a new product in a particular market.
-
-The memory record should be updated when the user confirms a change in its status or direction.
-
-## 3.3 Layer 3 — Recent Operations
-
-**Purpose:** Preserve recent operational context that may be useful across conversations.
-
-Typical retention window: 7–14 days, subject to the applicable data retention policy.
-
-Examples:
-
-- Recent emails.
-- Daily activity summaries.
-- Recent business decisions.
-- Pending work.
-- Current operational states.
-- Recent meeting outcomes.
-- Important communication updates.
-
-Characteristics:
-
-- Frequently changing.
-- Time-sensitive.
-- Associated with operational records.
-- Often retrieved using recency and relevance together.
-
-Recent Operations should not become an uncontrolled duplicate of Gmail, Calendar, Tasks, or Commitments.
-
-The underlying domain records remain authoritative.
-
-## 3.4 Layer 4 — Ephemeral Context
-
-**Purpose:** Hold temporary information required during an active interaction or workflow.
-
-Examples:
-
-- Active meeting scratchpad.
-- Temporary tool responses.
-- Intermediate reasoning results.
-- Current workflow context.
-- Temporary retrieval results.
-
-Characteristics:
-
-- Short-lived.
-- Workflow-specific.
-- Not automatically promoted to persistent memory.
-- Governed by workflow retention and security requirements.
-
-Ephemeral context should be discarded when it is no longer needed, subject to execution and audit requirements.
+Only the Organization Admin can manage shared organizational knowledge.
 
 # 4. MEMORY AND APPLICATION DATA BOUNDARIES
 
@@ -421,6 +369,17 @@ Information that should not automatically become persistent memory includes:
 - Transient tool output.
 - One-time questions with no future relevance.
 
+### Scope Assignment
+
+When creating a memory record, the system must assign the correct scope:
+
+- **Admin Private:** For administrative context accessible only to the organization's Admin within that organization.
+- **Employee Private:** For employee-specific context accessible only to the employee owner.
+- **Workspace-Shared:** For context shared within a specific workspace — readable by authorized workspace employees, writable only by Organization Admin.
+- **Organization-Shared:** For official company-wide knowledge — readable by authorized organization members, writable only by Organization Admin.
+
+Scope assignment must be validated by the backend. Users cannot elevate their own memory access scope. Employees cannot gain write access to Workspace-Shared or Organization-Shared memory through workspace membership or designation.
+
 ## 6.5 Confirmation Requirements
 
 The system should distinguish:
@@ -450,28 +409,37 @@ Retrieve the smallest useful set of memory records needed to answer a request or
 ## 7.2 Retrieval Inputs
 
 - User request.
-- User and workspace identity.
+- User identity.
+- User's organization membership.
+- User's workspace membership.
+- User's role within the organization.
 - Conversation environment.
 - Current workflow.
 - Relevant entities.
 - Time constraints.
-- Required memory categories.
+- Required memory scope access.
 
 ## 7.3 Retrieval Lifecycle
 
 1. Receive context retrieval request.
-2. Validate user and workspace authorization.
-3. Identify relevant memory categories.
-4. Extract important query concepts and entities.
-5. Apply structured filters.
-6. Retrieve candidate records.
-7. Perform semantic retrieval where useful.
-8. Apply recency and relevance considerations.
-9. Resolve duplicates and superseded records.
-10. Check source availability and validity.
-11. Rank relevant memories.
-12. Assemble context.
-13. Return memory records with source references.
+2. Validate user identity and organization membership.
+3. Validate user's workspace membership for the requested workspace.
+4. Identify the user's authorized memory scopes:
+   - Employee Private (user's own private memories).
+   - Workspace-Shared (memories in user's assigned workspace).
+   - Organization-Shared (authorized organization-wide knowledge).
+   - Admin Private (never for employee assistants; admin's own private memories only).
+5. Identify relevant memory categories within authorized scopes.
+6. Extract important query concepts and entities.
+7. Apply structured filters including scope-based authorization.
+8. Retrieve candidate records.
+9. Perform semantic retrieval where useful.
+10. Apply recency and relevance considerations.
+11. Resolve duplicates and superseded records.
+12. Check source availability and validity.
+13. Rank relevant memories.
+14. Assemble context.
+15. Return memory records with source references.
 
 ## 7.4 Retrieval Strategies
 
@@ -671,45 +639,55 @@ If the available evidence is insufficient:
 - Avoid presenting either as definitively current.
 - Request user clarification when the distinction materially affects the answer or an action.
 
-# 11. DAILY AND GENERAL ASSISTANT MEMORY ACCESS
+# 11. Admin and Employee Assistant Memory Access
 
-## 11.1 Shared Memory
+ActFlow supports separate admin and employee assistant contexts.
 
-Both conversational environments can retrieve authorized shared business memory.
+## 11.1 Admin Assistant Context
 
-This allows the founder to discuss business context in either environment without repeatedly explaining it.
+May contain:
 
-## 11.2 Independent Conversation History
+- Organization Admin's own organization-scoped private memories.
+- Authorized organization-shared memories (read-only unless creating or modifying).
+- Authorized workspace information.
+- Organization overview.
+- Employee and workspace information permitted by admin role.
+- Organization-level decisions and policies.
+- Authorized operational information.
 
-The following must remain separate:
+Must never automatically include another person's private memories.
 
-- Daily Workspace conversation history.
-- General Assistant conversation history.
+## 11.2 Employee Assistant Context
 
-Memory retrieval does not merge the histories.
+May contain:
 
-## 11.3 Daily Assistant
+- Employee's own private memories.
+- Employee's assigned workspace-shared memories (read-only).
+- Authorized organization-shared memories (read-only).
+- Employee's own tasks and commitments.
+- Relevant workspace context.
+- Authorized organizational context.
 
-The Daily Assistant prioritizes:
+Must never include:
 
-- Recent Operations.
-- Today's calendar.
-- Pending tasks.
-- Outstanding commitments.
-- Relevant Founder Profile information.
-- Relevant Business Knowledge.
+- Organization Admin Private Memory.
+- Other employees' private memories.
+- Unauthorized workspace information.
+- Restricted administrative information.
 
-## 11.4 General Assistant
+## 11.3 Organization-Wide Rules
 
-The General Assistant prioritizes:
+Organization-shared rules and policies should be available to employee assistants across authorized workspaces.
 
-- Founder Profile.
-- Business Knowledge.
-- Relevant long-term decisions.
-- Relevant Recent Operations.
-- Its own conversation history.
+The system must not create separate copies of the same official company rule for every workspace.
 
-## 11.5 Environment Boundary
+A shared organizational knowledge source with permission-aware retrieval is used instead.
+
+## 11.4 Independent Conversation Environments
+
+Daily Workspace and General Assistant conversations remain independent environments.
+
+Memory retrieval does not merge conversation histories.
 
 A memory record can be available to both environments without exposing the full conversation in which it originated.
 
@@ -1007,23 +985,34 @@ A well-written answer based on stale or incorrect memory is still a memory-syste
 
 # 19. MVP MEMORY SCOPE
 
+## Current Implementation (2026-11-07)
+
+ADR-013 establishes an explicit-user slice: PostgreSQL records/version history, private/workspace/explicit organization scopes, reviewed conversation provenance, corrections, supersession, exclusion/restoration and hard deletion. Recent Operations has user-selected validity; Ephemeral Context is never automatically promoted.
+
+Lexical retrieval uses English terms, strongest distinct term coverage and rank/recency. Generation receives at most five complete shared records and 6,000 characters of untrusted reference data. Private records never enter workspace-visible replies. IDs/versions, not content, accompany generation metadata; stale grounded replies are omitted from future model context without rewriting transcripts.
+
+Dependencies propagate from retained grounded assistant history into later reply metadata even when a follow-up retrieves no new memory. Deletion/exclusion/correction/supersession therefore invalidates repeated/transitive answers as well as directly grounded ones. This is conservative dependency tracking, not a claim that model-generated statements are factually verified.
+
+This is not semantic retrieval/automatic extraction. No embedding provider/dimension or vector table/index was introduced. Semantic/unkeyed conflict discovery and automatic retention/purge remain unfinished. Private-memory assistance requires an owner-only response boundary.
+
 ## 19.1 Included
 
 The MVP should support:
 
-- Founder Profile memory.
-- Business Knowledge memory.
-- Recent Operations context.
-- Ephemeral workflow context.
+- Admin Private Memory (organization-scoped, Admin-only read/write).
+- Employee Private Memory (employee-only read/write).
+- Workspace-Shared Memory (authorized workspace employees read; Organization Admin only write).
+- Organization-Shared Memory (authorized organization members read; Organization Admin only write).
 - Persistent memory records.
 - Source references.
 - Structured retrieval.
 - Semantic retrieval using pgvector.
-- Shared memory access across both assistants.
+- Shared memory access across both assistants (read-only for shared scopes).
 - Controlled memory updates.
 - Memory correction and supersession.
 - Basic memory inspection.
-- Authorization-aware retrieval.
+- Authorization-aware retrieval across four scopes.
+- Memory retrieval enforcement independent of system prompts or frontend visibility.
 
 ## 19.2 Deferred or Unresolved
 
@@ -1034,9 +1023,10 @@ The following require further product and implementation decisions:
 - User-configurable retention policies.
 - Automated memory importance scoring.
 - Advanced memory conflict resolution.
-- Cross-workspace memory sharing.
+- Cross-workspace memory sharing beyond organization-shared scope.
 - Automated extraction from every conversation.
 - Advanced memory analytics.
+- Owner automatic employee workspace assignment (explicitly deferred — Owner does not receive automatic assignment).
 
 These capabilities should not be assumed to be part of the MVP merely because they are included in the broader architecture.
 
@@ -1044,24 +1034,25 @@ These capabilities should not be assumed to be part of the MVP merely because th
 
 The memory subsystem is considered ready when:
 
-1. The four memory layers are represented appropriately.
+1. Four memory scopes are implemented and enforced (Admin Private, Employee Private, Workspace-Shared, Organization-Shared).
 2. Persistent business memory is separated from conversation history.
 3. PostgreSQL remains authoritative for memory records.
 4. pgvector supports semantic retrieval.
 5. Memory records retain source references where available.
-6. Retrieval respects user and workspace authorization.
-7. Daily and General Assistants can access shared authorized memory.
-8. Their conversation histories remain independent.
-9. Memory ingestion follows eligibility rules.
+6. Retrieval respects user, workspace, and organization authorization.
+7. Admin and Employee Assistants can access only their authorized memory scopes.
+8. Daily and General Assistant conversation histories remain independent.
+9. Memory ingestion follows eligibility rules and correct scope assignment.
 10. AI-inferred information is distinguishable from confirmed information.
 11. Updates support correction and supersession.
 12. Conflicts are not silently resolved without sufficient evidence.
-13. Recent Operations follows an explicit freshness policy.
-14. Ephemeral context is not automatically promoted to persistent memory.
-15. Users can inspect and correct retained information.
-16. Important memory operations are observable.
-17. Memory deletion and retention follow defined governance policies.
-18. Retrieval and update quality can be evaluated independently.
+13. Organization-Shared Memory writes are restricted to Organization Admin only.
+14. Employees cannot modify Organization-Shared Memory.
+15. Private memory isolation is enforced by backend authorization, not frontend visibility.
+16. Users can inspect and correct retained information within their access scope.
+17. Important memory operations are observable.
+18. Memory deletion and retention follow defined governance policies.
+19. Retrieval and update quality can be evaluated independently.
 
 # 21. OPEN ARCHITECTURE DECISIONS
 
@@ -1083,6 +1074,8 @@ The following decisions must be finalized before implementation.
 | Embedding model | To be selected | Open |
 | Retrieval ranking strategy | Hybrid retrieval | Proposed |
 | Memory schema details | Database design | To be finalized |
+| Workspace-Shared write permissions | Organization Admin only | **Finalized** |
+| Admin Private memory scope | Organization-scoped (one Admin per organization) | **Finalized** |
 
 # 22. RELATIONSHIP WITH OTHER DOCUMENTS
 

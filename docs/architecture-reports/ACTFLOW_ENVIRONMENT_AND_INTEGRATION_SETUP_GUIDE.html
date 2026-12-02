@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ActFlow — Environment &amp; Integration Setup Guide</title>
+<style>
+  :root {
+    --bg: #0b0f14;
+    --surface: #131923;
+    --surface-soft: #1c2430;
+    --surface-lift: #232d3a;
+    --ink: #f1f5f9;
+    --ink-soft: #94a3b8;
+    --muted: #64748b;
+    --line: #2d3748;
+    --line-soft: #334155;
+    --primary: #38bdf8;
+    --primary-soft: rgba(56, 189, 248, 0.12);
+    --accent: #22d3ee;
+    --success: #4ade80;
+    --danger: #f87171;
+    --warning: #fbbf24;
+    --radius: 8px;
+    --transition: 160ms ease;
+    --font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { height: 100%; }
+  body {
+    margin: 0; min-width: 320px; font-family: var(--font);
+    color: var(--ink); background: var(--bg);
+    font-synthesis: none; text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page { min-height: 100vh; display: flex; flex-direction: column; }
+  header.topbar {
+    background: var(--surface); border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 32px; height: 72px; position: sticky; top: 0; z-index: 30;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 650; color: var(--primary); letter-spacing: -0.5px; }
+  .brand .mark { width: 32px; height: 32px; border-radius: 6px; background: var(--primary-soft); color: var(--primary); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; }
+  .doc-title { font-size: 13px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+  main { flex: 1; padding: 48px 32px 64px; max-width: 1200px; margin: 0 auto; width: 100%; }
+  footer { background: var(--surface); border-top: 1px solid var(--line); padding: 24px 32px; font-size: 12px; color: var(--muted); text-align: center; }
+  h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.5px; margin: 0 0 8px; color: var(--ink); }
+  h2 { font-size: 22px; font-weight: 600; letter-spacing: -0.4px; margin: 40px 0 12px; color: var(--ink); padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 16px; font-weight: 600; letter-spacing: -0.2px; margin: 24px 0 8px; color: var(--ink-soft); }
+  h4 { font-size: 14px; font-weight: 600; margin: 16px 0 6px; color: var(--ink-soft); }
+  p { font-size: 14px; line-height: 1.7; color: var(--ink-soft); margin: 0 0 12px; }
+  ul, ol { font-size: 14px; line-height: 1.7; color: var(--ink-soft); margin: 0 0 16px; padding-left: 22px; }
+  li { margin-bottom: 6px; }
+  code { font-family: var(--mono); font-size: 12px; background: var(--surface-soft); color: var(--primary); padding: 2px 6px; border-radius: 4px; }
+  pre { background: #070c12; color: #e2e8f0; padding: 16px; border-radius: var(--radius); overflow-x: auto; font-size: 12px; line-height: 1.5; margin: 16px 0; border: 1px solid var(--line); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 24px; margin: 16px 0; }
+  .card h3 { margin-top: 0; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13px; }
+  th { background: var(--surface-soft); color: var(--ink-soft); font-weight: 600; text-align: left; padding: 10px 12px; border-bottom: 2px solid var(--line); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+  td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--ink-soft); }
+  tr:hover td { background: var(--surface-lift); }
+  tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
+  .badge { display: inline-flex; align-items: center; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.4px; }
+  .badge-configured { background: rgba(74, 222, 128, 0.15); color: var(--success); border: 1px solid rgba(74, 222, 128, 0.25); }
+  .badge-partial { background: rgba(251, 191, 36, 0.15); color: var(--warning); border: 1px solid rgba(251, 191, 36, 0.25); }
+  .badge-planned { background: rgba(148, 163, 184, 0.15); color: var(--ink-soft); border: 1px solid rgba(148, 163, 184, 0.25); }
+  .badge-missing { background: rgba(248, 113, 113, 0.15); color: var(--danger); border: 1px solid rgba(248, 113, 113, 0.25); }
+  .badge-optional { background: rgba(148, 163, 184, 0.15); color: var(--ink-soft); border: 1px solid rgba(148, 163, 184, 0.25); }
+  .badge-unknown { background: rgba(148, 163, 184, 0.15); color: var(--ink-soft); border: 1px solid rgba(148, 163, 184, 0.25); }
+  .badge-p0 { background: rgba(248, 113, 113, 0.2); color: var(--danger); border: 1px solid rgba(248, 113, 113, 0.3); }
+  .badge-p1 { background: rgba(251, 191, 36, 0.2); color: var(--warning); border: 1px solid rgba(251, 191, 36, 0.3); }
+  .badge-p2 { background: rgba(148, 163, 184, 0.2); color: var(--ink-soft); border: 1px solid rgba(148, 163, 184, 0.3); }
+  .grid { display: grid; gap: 16px; }
+  .grid-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+  .toc { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 24px; margin: 24px 0; }
+  .toc h3 { margin-top: 0; font-size: 16px; margin-bottom: 16px; color: var(--ink); }
+  .toc ul { list-style: none; padding: 0; margin: 0; }
+  .toc li { margin: 6px 0; font-size: 13px; }
+  .toc li a { color: var(--ink-soft); text-decoration: none; display: block; padding: 4px 8px; border-radius: 4px; }
+  .toc li a:hover { color: var(--primary); background: var(--surface-soft); }
+  .cover { background: radial-gradient(circle at 50% 0%, #131923 0%, #0b0f14 100%); color: var(--ink); padding: 80px 32px; border-radius: 0 0 48px 0; margin-bottom: 40px; position: relative; overflow: hidden; border: 1px solid var(--line); }
+  .cover::before { content: ''; position: absolute; top: -20%; right: -20%; width: 40%; height: 40%; background: radial-gradient(circle, rgba(56, 189, 248, 0.08) 0%, transparent 70%); pointer-events: none; }
+  .cover h1 { color: var(--ink); font-size: 40px; margin-bottom: 16px; letter-spacing: -1px; }
+  .cover p { color: var(--ink-soft); font-size: 17px; line-height: 1.6; margin-bottom: 24px; }
+  .cover-meta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+  .cover-meta div { background: var(--surface-soft); border: 1px solid var(--line); border-radius: 6px; padding: 8px 14px; font-size: 12px; color: var(--ink-soft); }
+  .warning-box { background: rgba(251, 191, 36, 0.1); border: 1px solid rgba(251, 191, 36, 0.25); border-radius: var(--radius); padding: 14px 18px; margin: 16px 0; font-size: 13px; color: var(--warning); }
+  .info-box { background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: var(--radius); padding: 14px 18px; margin: 16px 0; font-size: 13px; color: var(--primary); }
+  .muted { color: var(--muted); }
+  .anchor { scroll-margin-top: 90px; }
+  .prio-p0 { color: var(--danger); font-weight: 600; }
+  .prio-p1 { color: var(--warning); font-weight: 600; }
+  .prio-p2 { color: var(--ink-soft); font-weight: 600; }
+  .setup-step { counter-reset: step; list-style: none; padding: 0; margin: 12px 0; }
+  .setup-step li { counter-increment: step; margin-bottom: 10px; padding-left: 34px; position: relative; }
+  .setup-step li::before { content: counter(step); position: absolute; left: 0; top: 1px; width: 24px; height: 24px; border-radius: 50%; background: var(--primary); color: #020617; font-weight: 700; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
+  @media (max-width: 768px) {
+    header.topbar { padding: 0 16px; }
+    main { padding: 24px 16px 48px; }
+    .cover { padding: 48px 16px; border-radius: 0 0 24px 0; }
+  }
+  @media print {
+    body { background: #0b0f14; color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    header.topbar, footer { display: none; }
+    main { padding: 0; }
+    .card { break-inside: avoid; }
+    h2, h3 { break-after: avoid; }
+    .cover { border-radius: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="topbar">
+    <div class="brand">
+      <div class="mark">AF</div>
+      <span>ActFlow</span>
+    </div>
+    <div class="doc-title">Environment &amp; Integration Setup Guide</div>
+  </header>
+
+  <main>
+    <section class="cover">
+      <h1>ActFlow</h1>
+      <p>Environment &amp; Integration Setup Guide — External Services, Credentials, and Configuration Reference</p>
+      <div class="cover-meta">
+        <div><strong>Document:</strong> ACTFLOW_ENVIRONMENT_AND_INTEGRATION_SETUP_GUIDE.html</div>
+        <div><strong>Version:</strong> 1.0</div>
+        <div><strong>Status:</strong> Active — based on implemented repository</div>
+        <div><strong>Repository:</strong> C:\Actflow</div>
+        <div><strong>Generated:</strong> 2026-11-11</div>
+      </div>
+    </section>
+
+    <div class="toc">
+      <h3>Table of Contents</h3>
+      <ul>
+        <li><a href="#part-a">Part A — Environment Variable Master Inventory</a></li>
+        <li><a href="#part-b">Part B — Service-by-Service Setup Instructions</a></li>
+        <li><a href="#part-c">Part C — Configuration Location Map</a></li>
+        <li><a href="#part-d">Part D — Missing Configuration and Implementation Gaps</a></li>
+        <li><a href="#part-e">Part E — End-to-End Configuration and Verification Order</a></li>
+        <li><a href="#part-f">Part F — Feature-to-Service Dependency Matrix</a></li>
+        <li><a href="#part-g">Part G — Security and Secret Management</a></li>
+        <li><a href="#part-h">Part H — Troubleshooting Guide</a></li>
+      </ul>
+    </div>
+
+    <!-- PART A -->
+    <section class="anchor" id="part-a"></section>
+    <h2>Part A — Environment Variable Master Inventory</h2>
+    <p class="muted">Every environment variable referenced by the current ActFlow codebase is listed below. Variables are grouped by category. Secret values are never displayed. Presence of a credential value is marked as Unknown unless it can be verified without reading secrets.</p>
+
+    <div class="card">
+      <h3>A.1 Application Configuration</h3>
+      <table>
+        <tr><th>Variable</th><th>Service</th><th>Purpose</th><th>Required</th><th>Used By</th><th>Status</th></tr>
+        <tr><td><code>ACTFLOW_ENV_FILE_DISABLED</code></td><td>Application</td><td>When set to <code>1</code>, disables loading the <code>.env</code> file (used in tests).</td><td>Optional</td><td><code>app/core/config.py</code>:<code>get_settings()</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>APPLICATION_NAME</code></td><td>Application</td><td>FastAPI application title.</td><td>Optional</td><td><code>app/core/config.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>APPLICATION_VERSION</code></td><td>Application</td><td>FastAPI application version.</td><td>Optional</td><td><code>app/core/config.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>ENVIRONMENT</code></td><td>Application</td><td>Deployment environment: development, test, staging, production.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/lifespan.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>API_PREFIX</code></td><td>Application</td><td>URL prefix for all API routes.</td><td>Optional</td><td><code>app/core/config.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>FRONTEND_ORIGIN</code></td><td>Application</td><td>CORS allowed origin (the frontend URL).</td><td>Optional</td><td><code>app/main.py</code>: CORS middleware</td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>HEALTH_CHECK_TIMEOUT</code></td><td>Application</td><td>Timeout in seconds for database health checks.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/db/session.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>A.2 Database Configuration</h3>
+      <table>
+        <tr><th>Variable</th><th>Service</th><th>Purpose</th><th>Required</th><th>Used By</th><th>Status</th></tr>
+        <tr><td><code>DATABASE_URL</code></td><td>PostgreSQL</td><td>Primary application database connection string. Must use <code>postgresql+asyncpg://</code> scheme.</td><td>Required</td><td><code>app/db/session.py</code>: engine creation; <code>app/checkpoint/postgres.py</code>: LangGraph checkpointer</td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>DATABASE_POOL_SIZE</code></td><td>PostgreSQL</td><td>Connection pool size.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/db/session.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>DATABASE_MAX_OVERFLOW</code></td><td>PostgreSQL</td><td>Maximum overflow connections beyond pool size.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/db/session.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>DATABASE_POOL_TIMEOUT</code></td><td>PostgreSQL</td><td>Seconds to wait for a pool connection.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/db/session.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>DATABASE_POOL_RECYCLE</code></td><td>PostgreSQL</td><td>Seconds before recycling pooled connections.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/db/session.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>DATABASE_CONNECT_TIMEOUT</code></td><td>PostgreSQL</td><td>Seconds for initial connection handshake.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/db/session.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>DATABASE_COMMAND_TIMEOUT</code></td><td>PostgreSQL</td><td>Seconds for individual SQL commands.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/db/session.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>A.3 Redis Configuration</h3>
+      <p class="muted"><strong>Redis is NOT currently integrated into ActFlow's runtime.</strong> Redis configuration exists in the codebase and is wired for future use, but no application feature depends on Redis being available at runtime.</p>
+      <table>
+        <tr><th>Variable</th><th>Service</th><th>Purpose</th><th>Required</th><th>Used By</th><th>Status</th></tr>
+        <tr><td><code>REDIS_URL</code></td><td>Redis</td><td>Redis connection string for caching, OAuth state storage, and background job queue.</td><td>Conditional</td><td><code>app/infrastructure/redis.py</code>, <code>app/background/settings.py</code>, <code>app/main.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>REDIS_ENABLED</code></td><td>Redis</td><td>Whether Redis is enabled. If true, <code>REDIS_URL</code> must be set.</td><td>Optional</td><td><code>app/core/config.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>REDIS_REQUIRED</code></td><td>Redis</td><td>Whether Redis is required for application startup.</td><td>Optional</td><td><code>app/core/config.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>REDIS_MAX_CONNECTIONS</code></td><td>Redis</td><td>Maximum connections in the Redis pool.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/infrastructure/redis.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>REDIS_SOCKET_TIMEOUT</code></td><td>Redis</td><td>Socket timeout in seconds for Redis operations.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/infrastructure/redis.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>A.4 LLM Provider Configuration</h3>
+      <table>
+        <tr><th>Variable</th><th>Service</th><th>Purpose</th><th>Required</th><th>Used By</th><th>Status</th></tr>
+        <tr><td><code>LLM_OPENAI_API_KEY</code></td><td>LLM Provider</td><td>API key for the OpenAI-compatible LLM endpoint configured via <code>LLM_OPENAI_BASE_URL</code>.</td><td>Required (for AI)</td><td><code>app/llm/factory.py</code>, <code>app/llm/litellm_gateway.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>LLM_OPENAI_BASE_URL</code></td><td>LLM Provider</td><td>Base URL of the OpenAI-compatible LLM endpoint.</td><td>Optional</td><td><code>app/llm/factory.py</code>, <code>app/llm/litellm_gateway.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>LLM_OPENAI_MODEL</code></td><td>LLM Provider</td><td>Default model name (prefixed with <code>openai/</code> by ActFlow for LiteLLM routing).</td><td>Optional</td><td><code>app/llm/factory.py</code>, <code>app/llm/litellm_gateway.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>LLM_TIMEOUT_SECONDS</code></td><td>LLM Provider</td><td>Request timeout in seconds for LLM calls.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/llm/factory.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>LLM_MAX_RETRIES</code></td><td>LLM Provider</td><td>Maximum retry attempts for transient LLM errors.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/llm/factory.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>LLM_MAX_CONCURRENT_REQUESTS</code></td><td>LLM Provider</td><td>Maximum concurrent LLM requests (semaphore).</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/llm/factory.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>LLM_FALLBACK_MODELS</code></td><td>LLM Provider</td><td>Fallback model names for LiteLLM routing.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/llm/factory.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>LLM_TASK_MODELS</code></td><td>LLM Provider</td><td>Task-type-to-model mapping for specialized routing.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/llm/factory.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>A.5 Langfuse Configuration (AI Observability)</h3>
+      <table>
+        <tr><th>Variable</th><th>Service</th><th>Purpose</th><th>Required</th><th>Used By</th><th>Status</th></tr>
+        <tr><td><code>LANGFUSE_PUBLIC_KEY</code></td><td>Langfuse</td><td>Public key for Langfuse project authentication.</td><td>Conditional</td><td><code>app/lifespan.py</code>, <code>app/observability/langfuse.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>LANGFUSE_SECRET_KEY</code></td><td>Langfuse</td><td>Secret key for Langfuse project authentication.</td><td>Conditional</td><td><code>app/lifespan.py</code>, <code>app/observability/langfuse.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>LANGFUSE_HOST</code></td><td>Langfuse</td><td>Langfuse API host URL.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/lifespan.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>LANGFUSE_ENABLED</code></td><td>Langfuse</td><td>Whether Langfuse AI/LLM observability is active.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/lifespan.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>A.6 Logfire Configuration (Backend Observability)</h3>
+      <table>
+        <tr><th>Variable</th><th>Service</th><th>Purpose</th><th>Required</th><th>Used By</th><th>Status</th></tr>
+        <tr><td><code>LOGFIRE_TOKEN</code></td><td>Logfire</td><td>Ingest token for Logfire project authentication.</td><td>Conditional</td><td><code>app/lifespan.py</code>, <code>app/observability/logfire.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>LOGFIRE_SERVICE_NAME</code></td><td>Logfire</td><td>Service name displayed in Logfire traces.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/lifespan.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>LOGFIRE_ENVIRONMENT</code></td><td>Logfire</td><td>Environment label (defaults to application environment).</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/lifespan.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>LOGFIRE_ENABLED</code></td><td>Logfire</td><td>Whether Logfire backend observability is active.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/lifespan.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>A.7 Google OAuth Configuration (Gmail &amp; Calendar)</h3>
+      <table>
+        <tr><th>Variable</th><th>Service</th><th>Purpose</th><th>Required</th><th>Used By</th><th>Status</th></tr>
+        <tr><td><code>GOOGLE_CLIENT_ID</code></td><td>Google OAuth</td><td>OAuth 2.0 client ID from Google Cloud Console.</td><td>Conditional</td><td><code>app/integrations/google_oauth.py</code>, <code>app/integrations/service.py</code>, <code>app/integrations/gmail_client.py</code>, <code>app/integrations/calendar_client.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>GOOGLE_CLIENT_SECRET</code></td><td>Google OAuth</td><td>OAuth 2.0 client secret from Google Cloud Console.</td><td>Conditional</td><td><code>app/integrations/google_oauth.py</code>, <code>app/integrations/service.py</code>, <code>app/integrations/gmail_client.py</code>, <code>app/integrations/calendar_client.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>A.8 Authentication &amp; Security Configuration</h3>
+      <table>
+        <tr><th>Variable</th><th>Service</th><th>Purpose</th><th>Required</th><th>Used By</th><th>Status</th></tr>
+        <tr><td><code>JWT_SECRET_KEY</code></td><td>Authentication</td><td>Signing key for JWT access tokens. Must be nonempty; recommended 32+ characters for production.</td><td>Required</td><td><code>app/services/auth.py</code>: token creation/validation</td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>JWT_ALGORITHM</code></td><td>Authentication</td><td>HMAC signing algorithm: HS256, HS384, or HS512.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/services/auth.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>ACCESS_TOKEN_EXPIRE_MINUTES</code></td><td>Authentication</td><td>JWT access token lifetime in minutes.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/services/auth.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>INTEGRATION_ENCRYPTION_KEY</code></td><td>Security</td><td>Key for encrypting stored integration tokens (e.g., Google OAuth tokens).</td><td>Conditional</td><td><code>app/integrations/service.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>A.9 Background Jobs Configuration</h3>
+      <p class="muted"><strong>Background jobs are NOT currently running.</strong> ARQ worker code exists but no Redis instance is wired to the application, so background job execution is inactive.</p>
+      <table>
+        <tr><th>Variable</th><th>Service</th><th>Purpose</th><th>Required</th><th>Used By</th><th>Status</th></tr>
+        <tr><td><code>BACKGROUND_JOBS_ENABLED</code></td><td>Background Jobs</td><td>Whether background job processing is enabled.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/lifespan.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>BACKGROUND_JOBS_REQUIRED</code></td><td>Background Jobs</td><td>Whether background jobs are required for startup.</td><td>Optional</td><td><code>app/core/config.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>BACKGROUND_MAX_JOBS</code></td><td>Background Jobs</td><td>Maximum concurrent jobs.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/background/settings.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>BACKGROUND_JOB_TIMEOUT</code></td><td>Background Jobs</td><td>Job execution timeout in seconds.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/background/settings.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>BACKGROUND_MAX_TRIES</code></td><td>Background Jobs</td><td>Maximum retry attempts per job.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/background/settings.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>BACKGROUND_RESULT_TTL</code></td><td>Background Jobs</td><td>Job result retention in seconds.</td><td>Optional</td><td><code>app/core/config.py</code>, <code>app/background/settings.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>A.10 LangGraph Configuration</h3>
+      <table>
+        <tr><th>Variable</th><th>Service</th><th>Purpose</th><th>Required</th><th>Used By</th><th>Status</th></tr>
+        <tr><td><code>LANGGRAPH_CHECKPOINTER_ENABLED</code></td><td>LangGraph</td><td>Whether PostgreSQL-backed durable checkpointer is enabled.</td><td>Optional</td><td><code>app/core/config.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>LANGGRAPH_CHECKPOINTER_TEST_MODE</code></td><td>LangGraph</td><td>Whether to use MemorySaver instead of PostgreSQL checkpointer (tests only).</td><td>Optional</td><td><code>app/core/config.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>LANGGRAPH_CHECKPOINTER_SCHEMA</code></td><td>LangGraph</td><td>Database schema for checkpointer tables.</td><td>Optional</td><td><code>app/core/config.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+        <tr><td><code>LANGGRAPH_CHECKPOINTER_TABLE_PREFIX</code></td><td>LangGraph</td><td>Table prefix for checkpointer tables.</td><td>Optional</td><td><code>app/core/config.py</code></td><td><span class="badge badge-unknown">Unknown</span></td></tr>
+      </table>
+    </div>
+
+    <!-- PART B -->
+    <section class="anchor" id="part-b"></section>
+    <h2>Part B — Service-by-Service Setup Instructions</h2>
+
+    <div class="card">
+      <h3>B.1 PostgreSQL Database</h3>
+      <p><strong>What it does:</strong> Primary application database storing organizations, users, workspaces, memory records, tasks, commitments, conversations, audit events, LangGraph checkpoints, and LLM usage records.</p>
+      <p><strong>Why ActFlow needs it:</strong> ActFlow is a multi-tenant business operating assistant; all durable business records live in PostgreSQL. The application cannot start without a valid database connection.</p>
+      <p><strong>Mandatory or optional:</strong> Mandatory.</p>
+      <p><strong>Official provider:</strong> PostgreSQL (self-hosted or managed, e.g. Neon, RDS, Cloud SQL).</p>
+      <p><strong>Required credentials:</strong> A <code>postgresql+asyncpg://user:password@host:port/dbname?ssl=require</code> connection string.</p>
+      <p><strong>Environment variable:</strong> <code>DATABASE_URL</code></p>
+      <p><strong>Consumed in:</strong> <code>app/db/session.py</code> (<code>build_engine</code>), <code>app/checkpoint/postgres.py</code> (LangGraph checkpointer).</p>
+      <p><strong>Setup steps:</strong></p>
+      <ol class="setup-step">
+        <li>Provision a PostgreSQL instance with the pgvector extension installed.</li>
+        <li>Create a database and a user with read/write privileges.</li>
+        <li>Set <code>DATABASE_URL</code> to the connection string.</li>
+        <li>Run database migrations using Alembic (<code>alembic upgrade head</code>) from the <code>backend/</code> directory.</li>
+      </ol>
+      <p><strong>Verification:</strong> Call <code>GET /api/v1/health</code>; a healthy response means the database is reachable.</p>
+      <p><strong>Common errors:</strong> Invalid scheme (must be <code>postgresql+asyncpg://</code>), SSL misconfiguration, connection refused, migration failures.</p>
+    </div>
+
+    <div class="card">
+      <h3>B.2 Redis</h3>
+      <p><strong>What it does:</strong> Temporary caching, OAuth state storage (CSRF tokens), and background job queue coordination.</p>
+      <p><strong>Why ActFlow needs it:</strong> Redis supports OAuth state verification, distributed locking, caching, and background job execution (ARQ).</p>
+      <p><strong>Mandatory or optional:</strong> Optional — no application feature currently requires Redis at runtime. Set <code>REDIS_ENABLED=false</code> to run without it.</p>
+      <p><strong>Official provider:</strong> Redis (self-hosted or managed, e.g. Redis Cloud, ElastiCache).</p>
+      <p><strong>Required credentials:</strong> A <code>redis://</code> or <code>rediss://</code> connection string.</p>
+      <p><strong>Environment variable:</strong> <code>REDIS_URL</code></p>
+      <p><strong>Consumed in:</strong> <code>app/infrastructure/redis.py</code>, <code>app/background/settings.py</code> (ARQ), <code>app/main.py</code>.</p>
+      <p><strong>Setup steps:</strong></p>
+      <ol class="setup-step">
+        <li>Provision a Redis instance.</li>
+        <li>Set <code>REDIS_URL</code> to the connection string.</li>
+        <li>Set <code>REDIS_ENABLED=true</code> if you want Redis-dependent features active.</li>
+        <li>Set <code>BACKGROUND_JOBS_ENABLED=true</code> if you want the ARQ worker to process jobs.</li>
+      </ol>
+      <p><strong>Verification:</strong> Redis health probe runs on application startup; check application logs for <code>redis_probe_unavailable</code> warnings.</p>
+      <p><strong>Common errors:</strong> Connection refused, authentication failure, timeout.</p>
+    </div>
+
+    <div class="card">
+      <h3>B.3 LLM Provider (LiteLLM Gateway)</h3>
+      <p><strong>What it does:</strong> Routes LLM completion and streaming requests through LiteLLM to a provider endpoint, with retry, fallback, timeout, circuit breaker, token usage tracking, and cost estimation.</p>
+      <p><strong>Why ActFlow needs it:</strong> Powers the AI Assistant, Daily Cockpit AI features, and LangGraph extraction workflows.</p>
+      <p><strong>Mandatory or optional:</strong> Required for AI features; optional for core application startup.</p>
+      <p><strong>Supported provider:</strong> OpenAI-compatible endpoints (ActFlow prefixes model names with <code>openai/</code> unless a provider prefix is already present).</p>
+      <p><strong>Required credentials:</strong> An API key valid for the configured base URL.</p>
+      <p><strong>Environment variables:</strong> <code>LLM_OPENAI_API_KEY</code>, <code>LLM_OPENAI_BASE_URL</code>, <code>LLM_OPENAI_MODEL</code>, <code>LLM_TIMEOUT_SECONDS</code>, <code>LLM_MAX_RETRIES</code>, <code>LLM_MAX_CONCURRENT_REQUESTS</code>, <code>LLM_FALLBACK_MODELS</code>, <code>LLM_TASK_MODELS</code></p>
+      <p><strong>Consumed in:</strong> <code>app/llm/factory.py</code>, <code>app/llm/litellm_gateway.py</code></p>
+      <p><strong>Setup steps:</strong></p>
+      <ol class="setup-step">
+        <li>Obtain an API key from your LLM provider (OpenAI-compatible endpoint).</li>
+        <li>Set <code>LLM_OPENAI_API_KEY</code> and <code>LLM_OPENAI_BASE_URL</code>.</li>
+        <li>Optionally set <code>LLM_OPENAI_MODEL</code> (default: <code>gpt-4o-mini</code>).</li>
+        <li>Optionally configure fallbacks via <code>LLM_FALLBACK_MODELS</code>.</li>
+      </ol>
+      <p><strong>Verification:</strong> Send a message via the Assistant (<code>/assistant</code>) or trigger an extraction workflow; check Langfuse for the generation trace.</p>
+      <p><strong>Common errors:</strong> Authentication failure (invalid API key), rate limiting, timeout, unsupported model.</p>
+    </div>
+
+    <div class="card">
+      <h3>B.4 Langfuse (AI/LLM Observability)</h3>
+      <p><strong>What it does:</strong> Traces AI/LLM generations, token usage, cost, latency, and LangGraph workflow execution.</p>
+      <p><strong>Why ActFlow needs it:</strong> Observability into AI execution paths for debugging and monitoring.</p>
+      <p><strong>Mandatory or optional:</strong> Optional — gracefully degrades when credentials are missing.</p>
+      <p><strong>Official provider:</strong> Langfuse (cloud.langfuse.com or self-hosted).</p>
+      <p><strong>Required credentials:</strong> Public key and secret key for a Langfuse project.</p>
+      <p><strong>Environment variables:</strong> <code>LANGFUSE_PUBLIC_KEY</code>, <code>LANGFUSE_SECRET_KEY</code>, <code>LANGFUSE_HOST</code>, <code>LANGFUSE_ENABLED</code></p>
+      <p><strong>Consumed in:</strong> <code>app/lifespan.py</code> (initialization), <code>app/observability/langfuse.py</code> (observer), <code>app/llm/litellm_gateway.py</code> (generation recording), <code>app/observability/langfuse.py</code> (<code>LangfuseLangGraphHandler</code>).</p>
+      <p><strong>Setup steps:</strong></p>
+      <ol class="setup-step">
+        <li>Create a Langfuse project and obtain public/secret keys.</li>
+        <li>Set <code>LANGFUSE_PUBLIC_KEY</code>, <code>LANGFUSE_SECRET_KEY</code>, and <code>LANGFUSE_HOST</code>.</li>
+        <li>Set <code>LANGFUSE_ENABLED=true</code>.</li>
+      </ol>
+      <p><strong>Verification:</strong> Trigger an LLM generation; check the Langfuse dashboard for a trace with the matching <code>trace_id</code> and <code>request_id</code>.</p>
+      <p><strong>Common errors:</strong> Invalid credentials, network unreachable, trace not appearing.</p>
+    </div>
+
+    <div class="card">
+      <h3>B.5 Logfire (Backend Observability)</h3>
+      <p><strong>What it does:</strong> Traces FastAPI HTTP requests, SQLAlchemy database queries, external HTTP client calls, backend exceptions, and background job execution.</p>
+      <p><strong>Why ActFlow needs it:</strong> Backend observability distinct from AI-specific Langfuse tracing.</p>
+      <p><strong>Mandatory or optional:</strong> Optional — gracefully degrades when credentials are missing.</p>
+      <p><strong>Official provider:</strong> Logfire (pydantic/logfire).</p>
+      <p><strong>Required credentials:</strong> Logfire ingest token.</p>
+      <p><strong>Environment variables:</strong> <code>LOGFIRE_TOKEN</code>, <code>LOGFIRE_SERVICE_NAME</code>, <code>LOGFIRE_ENVIRONMENT</code>, <code>LOGFIRE_ENABLED</code></p>
+      <p><strong>Consumed in:</strong> <code>app/lifespan.py</code> (initialization + instrumentation of FastAPI, SQLAlchemy, httpx, requests), <code>app/db/session.py</code> (SQLAlchemy instrumentation), <code>app/observability/logfire.py</code> (observer wrapper).</p>
+      <p><strong>Setup steps:</strong></p>
+      <ol class="setup-step">
+        <li>Create a Logfire project and obtain an ingest token.</li>
+        <li>Set <code>LOGFIRE_TOKEN</code>.</li>
+        <li>Optionally set <code>LOGFIRE_SERVICE_NAME</code> and <code>LOGFIRE_ENVIRONMENT</code>.</li>
+        <li>Set <code>LOGFIRE_ENABLED=true</code>.</li>
+      </ol>
+      <p><strong>Verification:</strong> Make API requests; check the Logfire dashboard for HTTP request traces and SQL query traces.</p>
+      <p><strong>Common errors:</strong> Invalid token, network unreachable, telemetry not appearing.</p>
+    </div>
+
+    <div class="card">
+      <h3>B.6 Google OAuth (Gmail &amp; Calendar)</h3>
+      <p><strong>What it does:</strong> OAuth 2.0 authorization flow for connecting a Google account to read Gmail metadata and Calendar events.</p>
+      <p><strong>Why ActFlow needs it:</strong> Surfaces calendar events and email messages in the Daily Cockpit (read-only).</p>
+      <p><strong>Mandatory or optional:</strong> Optional — required only for Google integration features.</p>
+      <p><strong>Official provider:</strong> Google Cloud Console.</p>
+      <p><strong>Required credentials:</strong> OAuth 2.0 Client ID and Client Secret.</p>
+      <p><strong>Environment variables:</strong> <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code></p>
+      <p><strong>Consumed in:</strong> <code>app/integrations/google_oauth.py</code>, <code>app/integrations/service.py</code>, <code>app/integrations/gmail_client.py</code>, <code>app/integrations/calendar_client.py</code></p>
+      <p><strong>OAuth scopes:</strong> <code>openid</code>, <code>https://www.googleapis.com/auth/userinfo.email</code>, <code>https://www.googleapis.com/auth/gmail.readonly</code>, <code>https://www.googleapis.com/auth/calendar.readonly</code></p>
+      <p><strong>Setup steps:</strong></p>
+      <ol class="setup-step">
+        <li>Create a Google Cloud project and enable the Gmail API and Google Calendar API.</li>
+        <li>Create OAuth 2.0 credentials (Web application type).</li>
+        <li>Configure the authorized redirect URI to match your frontend callback URL.</li>
+        <li>Set <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code>.</li>
+      </ol>
+      <p><strong>Verification:</strong> Navigate to <code>/daily</code> and click "Connect Google account"; complete the OAuth consent flow; verify the integration status shows "Connected".</p>
+      <p><strong>Common errors:</strong> Redirect URI mismatch, invalid client credentials, missing scopes, consent denied.</p>
+    </div>
+
+    <div class="card">
+      <h3>B.7 Background Jobs (ARQ)</h3>
+      <p><strong>What it does:</strong> Processes background jobs including extraction, Gmail sync, and Calendar sync.</p>
+      <p><strong>Why ActFlow needs it:</strong> Asynchronous job execution for non-blocking operations.</p>
+      <p><strong>Mandatory or optional:</strong> Optional — not currently running; requires Redis.</p>
+      <p><strong>Official provider:</strong> ARQ (async Redis job queue) + Redis.</p>
+      <p><strong>Required credentials:</strong> Redis connection string.</p>
+      <p><strong>Environment variables:</strong> <code>REDIS_URL</code>, <code>BACKGROUND_JOBS_ENABLED</code>, <code>BACKGROUND_MAX_JOBS</code>, <code>BACKGROUND_JOB_TIMEOUT</code>, <code>BACKGROUND_MAX_TRIES</code>, <code>BACKGROUND_RESULT_TTL</code></p>
+      <p><strong>Consumed in:</strong> <code>app/background/settings.py</code> (<code>JobSettings</code> for ARQ CLI), <code>app/background/worker.py</code> (<code>ArqWorker</code>).</p>
+      <p><strong>Setup steps:</strong></p>
+      <ol class="setup-step">
+        <li>Provision and configure Redis (<code>REDIS_URL</code>).</li>
+        <li>Set <code>BACKGROUND_JOBS_ENABLED=true</code>.</li>
+        <li>Start the ARQ worker using <code>JobSettings</code>.</li>
+      </ol>
+      <p><strong>Verification:</strong> Enqueue a job and confirm the worker processes it within the configured timeout.</p>
+      <p><strong>Common errors:</strong> Redis unavailable, worker not running, job serialization failure.</p>
+    </div>
+
+    <!-- PART C -->
+    <section class="anchor" id="part-c"></section>
+    <h2>Part C — Configuration Location Map</h2>
+    <table>
+      <tr><th>Configuration</th><th>Variable</th><th>Consumed In</th><th>Related Functionality</th></tr>
+      <tr><td>PostgreSQL</td><td><code>DATABASE_URL</code></td><td><code>app/db/session.py</code>, <code>app/checkpoint/postgres.py</code></td><td>Persistence, LangGraph checkpoints</td></tr>
+      <tr><td>Redis</td><td><code>REDIS_URL</code></td><td><code>app/infrastructure/redis.py</code>, <code>app/background/settings.py</code>, <code>app/main.py</code></td><td>Caching, OAuth state, background jobs</td></tr>
+      <tr><td>LLM Provider</td><td><code>LLM_OPENAI_API_KEY</code>, <code>LLM_OPENAI_BASE_URL</code></td><td><code>app/llm/factory.py</code>, <code>app/llm/litellm_gateway.py</code></td><td>AI generation, extraction</td></tr>
+      <tr><td>Langfuse</td><td><code>LANGFUSE_PUBLIC_KEY</code>, <code>LANGFUSE_SECRET_KEY</code></td><td><code>app/lifespan.py</code>, <code>app/observability/langfuse.py</code></td><td>AI observability</td></tr>
+      <tr><td>Logfire</td><td><code>LOGFIRE_TOKEN</code></td><td><code>app/lifespan.py</code>, <code>app/db/session.py</code>, <code>app/observability/logfire.py</code></td><td>Backend observability</td></tr>
+      <tr><td>Google OAuth</td><td><code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code></td><td><code>app/integrations/google_oauth.py</code>, <code>app/integrations/service.py</code></td><td>Gmail/Calendar integration</td></tr>
+      <tr><td>Authentication</td><td><code>JWT_SECRET_KEY</code></td><td><code>app/services/auth.py</code></td><td>JWT signing/validation</td></tr>
+      <tr><td>CORS</td><td><code>FRONTEND_ORIGIN</code></td><td><code>app/main.py</code></td><td>Cross-origin requests</td></tr>
+      <tr><td>Integration encryption</td><td><code>INTEGRATION_ENCRYPTION_KEY</code></td><td><code>app/integrations/service.py</code></td><td>OAuth token storage</td></tr>
+      <tr><td>Background jobs</td><td><code>BACKGROUND_JOBS_ENABLED</code>, <code>BACKGROUND_MAX_JOBS</code></td><td><code>app/background/settings.py</code></td><td>Async job processing</td></tr>
+      <tr><td>LangGraph</td><td><code>LANGGRAPH_CHECKPOINTER_ENABLED</code></td><td><code>app/core/config.py</code></td><td>Workflow checkpointing</td></tr>
+    </table>
+
+    <!-- PART D -->
+    <section class="anchor" id="part-d"></section>
+    <h2>Part D — Missing Configuration and Implementation Gaps</h2>
+
+    <div class="card">
+      <h3>D.1 P0 — Required for Core Application Startup</h3>
+      <table>
+        <tr><th>Item</th><th>Status</th><th>Feature Affected</th><th>Variable</th><th>Action Required</th></tr>
+        <tr><td>Database URL</td><td><span class="badge badge-unknown">Unknown</span></td><td>All persistence</td><td><code>DATABASE_URL</code></td><td>Configure PostgreSQL connection string; run Alembic migrations.</td></tr>
+        <tr><td>JWT Secret Key</td><td><span class="badge badge-unknown">Unknown</span></td><td>Authentication</td><td><code>JWT_SECRET_KEY</code></td><td>Set a strong signing key (32+ chars for production).</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>D.2 P1 — Required for Important Features</h3>
+      <table>
+        <tr><th>Item</th><th>Status</th><th>Feature Affected</th><th>Variable</th><th>Action Required</th></tr>
+        <tr><td>LLM API Key</td><td><span class="badge badge-unknown">Unknown</span></td><td>AI Assistant, extraction</td><td><code>LLM_OPENAI_API_KEY</code></td><td>Set provider API key and base URL.</td></tr>
+        <tr><td>Google OAuth</td><td><span class="badge badge-unknown">Unknown</span></td><td>Gmail/Calendar in Daily Cockpit</td><td><code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code></td><td>Create Google Cloud OAuth credentials; configure redirect URI.</td></tr>
+        <tr><td>Langfuse</td><td><span class="badge badge-unknown">Unknown</span></td><td>AI observability</td><td><code>LANGFUSE_PUBLIC_KEY</code>, <code>LANGFUSE_SECRET_KEY</code></td><td>Create Langfuse project; set credentials; enable.</td></tr>
+        <tr><td>Logfire</td><td><span class="badge badge-unknown">Unknown</span></td><td>Backend observability</td><td><code>LOGFIRE_TOKEN</code></td><td>Create Logfire project; set token; enable.</td></tr>
+        <tr><td>Redis</td><td><span class="badge badge-missing">Missing</span></td><td>Background jobs, OAuth state</td><td><code>REDIS_URL</code></td><td>Provision Redis instance; set URL; enable.</td></tr>
+        <tr><td>Integration encryption</td><td><span class="badge badge-missing">Missing</span></td><td>OAuth token storage</td><td><code>INTEGRATION_ENCRYPTION_KEY</code></td><td>Set encryption key for stored integration tokens.</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>D.3 P2 — Optional Enhancements</h3>
+      <table>
+        <tr><th>Item</th><th>Status</th><th>Feature Affected</th><th>Variable</th><th>Action Required</th></tr>
+        <tr><td>Background jobs (ARQ)</td><td><span class="badge badge-missing">Missing</span></td><td>Extraction sync, Gmail/Calendar sync</td><td><code>BACKGROUND_JOBS_ENABLED</code></td><td>Configure Redis; start ARQ worker.</td></tr>
+        <tr><td>LangGraph test mode</td><td><span class="badge badge-optional">Optional</span></td><td>Workflow testing</td><td><code>LANGGRAPH_CHECKPOINTER_TEST_MODE</code></td><td>Set to <code>true</code> for test environments.</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>D.4 Implementation Gaps (Code-Level)</h3>
+      <ul>
+        <li><strong>Redis not wired:</strong> Redis configuration exists but no Redis instance is connected to the application at runtime. Background jobs cannot execute without Redis.</li>
+        <li><strong>Background jobs not running:</strong> ARQ worker code (<code>app/background/settings.py</code>, <code>app/background/worker.py</code>) exists but no worker process is active.</li>
+        <li><strong>Google integration is read-only:</strong> Gmail and Calendar data are surfaced in the Daily Cockpit but no write actions (send email, create calendar event) are implemented.</li>
+        <li><strong>Semantic memory search not implemented:</strong> pgvector extension is available but memory search uses lexical search (tsvector/tsquery) only.</li>
+        <li><strong>Admin conversational assistance API:</strong> Referenced as "no API yet" in memory page; not implemented.</li>
+      </ul>
+    </div>
+
+    <p class="muted"><strong>Important:</strong> Credential presence is marked as <span class="badge badge-unknown">Unknown</span> because source code inspection cannot confirm whether secret values are actually configured. Do not read or print <code>.env</code> files to verify.</p>
+
+    <!-- PART E -->
+    <section class="anchor" id="part-e"></section>
+    <h2>Part E — End-to-End Configuration and Verification Order</h2>
+
+    <div class="card">
+      <h3>E.1 Stage 1 — Application Configuration</h3>
+      <table>
+        <tr><th>Required Configuration</th><th>Files Involved</th><th>Setup Steps</th><th>Verification</th><th>Expected Outcome</th></tr>
+        <tr><td><code>ENVIRONMENT</code>, <code>APPLICATION_NAME</code>, <code>APPLICATION_VERSION</code>, <code>FRONTEND_ORIGIN</code></td><td><code>app/core/config.py</code>, <code>app/main.py</code></td><td>Set environment and frontend origin.</td><td>Backend starts without configuration errors.</td><td>Application initializes with correct settings.</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>E.2 Stage 2 — Database Connectivity and Migrations</h3>
+      <table>
+        <tr><th>Required Configuration</th><th>Files Involved</th><th>Setup Steps</th><th>Verification</th><th>Expected Outcome</th></tr>
+        <tr><td><code>DATABASE_URL</code> (+ pool settings)</td><td><code>app/db/session.py</code>, <code>backend/alembic.ini</code></td><td>Provision PostgreSQL; set URL; run <code>alembic upgrade head</code>.</td><td><code>GET /api/v1/health</code> returns healthy.</td><td>Database reachable; schema migrated.</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>E.3 Stage 3 — Authentication and Security</h3>
+      <table>
+        <tr><th>Required Configuration</th><th>Files Involved</th><th>Setup Steps</th><th>Verification</th><th>Expected Outcome</th></tr>
+        <tr><td><code>JWT_SECRET_KEY</code>, <code>JWT_ALGORITHM</code>, <code>ACCESS_TOKEN_EXPIRE_MINUTES</code></td><td><code>app/services/auth.py</code>, <code>app/core/config.py</code></td><td>Set strong JWT secret key.</td><td>Register and login succeed; JWT issued.</td><td>Authentication functional.</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>E.4 Stage 4 — Redis and Background Workers</h3>
+      <table>
+        <tr><th>Required Configuration</th><th>Files Involved</th><th>Setup Steps</th><th>Verification</th><th>Expected Outcome</th></tr>
+        <tr><td><code>REDIS_URL</code>, <code>REDIS_ENABLED</code>, <code>BACKGROUND_JOBS_ENABLED</code></td><td><code>app/infrastructure/redis.py</code>, <code>app/background/settings.py</code></td><td>Provision Redis; set URL; enable Redis and background jobs.</td><td>Redis health probe passes on startup.</td><td>Redis available; optional job processing.</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>E.5 Stage 5 — LLM Provider Configuration</h3>
+      <table>
+        <tr><th>Required Configuration</th><th>Files Involved</th><th>Setup Steps</th><th>Verification</th><th>Expected Outcome</th></tr>
+        <tr><td><code>LLM_OPENAI_API_KEY</code>, <code>LLM_OPENAI_BASE_URL</code>, <code>LLM_OPENAI_MODEL</code></td><td><code>app/llm/factory.py</code>, <code>app/llm/litellm_gateway.py</code></td><td>Set API key, base URL, and model.</td><td>Send message via Assistant; AI response received.</td><td>LLM generation works.</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>E.6 Stage 6 — LangGraph Execution</h3>
+      <table>
+        <tr><th>Required Configuration</th><th>Files Involved</th><th>Setup Steps</th><th>Verification</th><th>Expected Outcome</th></tr>
+        <tr><td><code>LANGGRAPH_CHECKPOINTER_ENABLED</code>, <code>DATABASE_URL</code></td><td><code>app/checkpoint/postgres.py</code>, <code>app/llm/langgraph_workflows.py</code></td><td>Ensure PostgreSQL checkpointer is enabled.</td><td>Trigger extraction workflow; workflow completes.</td><td>Workflow state persisted and resumed.</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>E.7 Stage 7 — Langfuse Tracing</h3>
+      <table>
+        <tr><th>Required Configuration</th><th>Files Involved</th><th>Setup Steps</th><th>Verification</th><th>Expected Outcome</th></tr>
+        <tr><td><code>LANGFUSE_PUBLIC_KEY</code>, <code>LANGFUSE_SECRET_KEY</code>, <code>LANGFUSE_HOST</code>, <code>LANGFUSE_ENABLED</code></td><td><code>app/lifespan.py</code>, <code>app/observability/langfuse.py</code></td><td>Create Langfuse project; set credentials; enable.</td><td>Trigger LLM generation; trace appears in Langfuse.</td><td>AI execution traced.</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>E.8 Stage 8 — Logfire Instrumentation</h3>
+      <table>
+        <tr><th>Required Configuration</th><th>Files Involved</th><th>Setup Steps</th><th>Verification</th><th>Expected Outcome</th></tr>
+        <tr><td><code>LOGFIRE_TOKEN</code>, <code>LOGFIRE_SERVICE_NAME</code>, <code>LOGFIRE_ENVIRONMENT</code>, <code>LOGFIRE_ENABLED</code></td><td><code>app/lifespan.py</code>, <code>app/db/session.py</code>, <code>app/observability/logfire.py</code></td><td>Create Logfire project; set token; enable.</td><td>Make API requests; traces appear in Logfire.</td><td>Backend execution traced.</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>E.9 Stage 9 — Gmail OAuth</h3>
+      <table>
+        <tr><th>Required Configuration</th><th>Files Involved</th><th>Setup Steps</th><th>Verification</th><th>Expected Outcome</th></tr>
+        <tr><td><code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code></td><td><code>app/integrations/google_oauth.py</code>, <code>app/integrations/service.py</code></td><td>Create Google Cloud OAuth credentials; configure redirect URI; set variables.</td><td>Connect Google account from Daily Cockpit; status shows Connected.</td><td>Google OAuth flow works.</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>E.10 Stage 10 — Google Calendar OAuth</h3>
+      <table>
+        <tr><th>Required Configuration</th><th>Files Involved</th><th>Setup Steps</th><th>Verification</th><th>Expected Outcome</th></tr>
+        <tr><td><code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code></td><td><code>app/integrations/calendar_client.py</code></td><td>Same OAuth credentials as Gmail; Calendar API enabled in Google Cloud.</td><td>Calendar events appear in Daily Cockpit.</td><td>Calendar data retrieved.</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>E.11 Stage 11 — Remaining Integrations</h3>
+      <table>
+        <tr><th>Required Configuration</th><th>Files Involved</th><th>Setup Steps</th><th>Verification</th><th>Expected Outcome</th></tr>
+        <tr><td><code>INTEGRATION_ENCRYPTION_KEY</code></td><td><code>app/integrations/service.py</code></td><td>Set encryption key for stored OAuth tokens.</td><td>OAuth tokens stored and retrieved successfully.</td><td>Integration tokens encrypted at rest.</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>E.12 Stage 12 — End-to-End Application Verification</h3>
+      <table>
+        <tr><th>Verification Step</th><th>Expected Result</th></tr>
+        <tr><td>Register a new user</td><td>User created; JWT issued; redirect to onboarding.</td></tr>
+        <tr><td>Create an organization</td><td>Organization created; Admin context loaded.</td></tr>
+        <tr><td>Create a workspace</td><td>Workspace listed in Admin Portal.</td></tr>
+        <tr><td>Create an employee</td><td>Employee created with workspace assignment; must_change_password=true.</td></tr>
+        <tr><td>Employee login and password change</td><td>Employee redirected to /change-password; after change, accesses workspace.</td></tr>
+        <tr><td>Send AI message</td><td>AI response received; Langfuse trace recorded.</td></tr>
+        <tr><td>Create and retrieve memory</td><td>Memory created; searchable; version history available.</td></tr>
+        <tr><td>Create task and commitment</td><td>Records created; linkable; independent statuses.</td></tr>
+        <tr><td>Connect Google account</td><td>OAuth flow completes; calendar/email data in Daily Cockpit.</td></tr>
+      </table>
+    </div>
+
+    <!-- PART F -->
+    <section class="anchor" id="part-f"></section>
+    <h2>Part F — Feature-to-Service Dependency Matrix</h2>
+    <table>
+      <tr><th>Feature</th><th>PostgreSQL</th><th>Redis</th><th>LLM Provider</th><th>Langfuse</th><th>Logfire</th><th>Google OAuth</th><th>Background Jobs</th></tr>
+      <tr><td>Admin authentication</td><td>Mandatory</td><td>Optional</td><td>Not required</td><td>Optional</td><td>Optional</td><td>Not required</td><td>Not required</td></tr>
+      <tr><td>Employee authentication</td><td>Mandatory</td><td>Optional</td><td>Not required</td><td>Optional</td><td>Optional</td><td>Not required</td><td>Not required</td></tr>
+      <tr><td>Organization management</td><td>Mandatory</td><td>Optional</td><td>Not required</td><td>Optional</td><td>Optional</td><td>Not required</td><td>Not required</td></tr>
+      <tr><td>Workspace management</td><td>Mandatory</td><td>Optional</td><td>Not required</td><td>Optional</td><td>Optional</td><td>Not required</td><td>Not required</td></tr>
+      <tr><td>Daily Workspace</td><td>Mandatory</td><td>Optional</td><td>Optional</td><td>Optional</td><td>Optional</td><td>Optional (for calendar/email data)</td><td>Not required</td></tr>
+      <tr><td>AI Assistant</td><td>Mandatory</td><td>Optional</td><td>Mandatory</td><td>Optional</td><td>Optional</td><td>Not required</td><td>Not required</td></tr>
+      <tr><td>LLM Gateway</td><td>Optional (usage persistence)</td><td>Optional</td><td>Mandatory</td><td>Mandatory (for tracing)</td><td>Optional</td><td>Not required</td><td>Not required</td></tr>
+      <tr><td>LangGraph workflows</td><td>Mandatory (checkpointer)</td><td>Optional</td><td>Mandatory</td><td>Optional</td><td>Optional</td><td>Not required</td><td>Not required</td></tr>
+      <tr><td>Memory</td><td>Mandatory</td><td>Optional</td><td>Not required</td><td>Optional</td><td>Optional</td><td>Not required</td><td>Not required</td></tr>
+      <tr><td>Tasks and commitments</td><td>Mandatory</td><td>Optional</td><td>Optional</td><td>Optional</td><td>Optional</td><td>Not required</td><td>Not required</td></tr>
+      <tr><td>Gmail</td><td>Optional (token storage)</td><td>Optional (OAuth state)</td><td>Not required</td><td>Not required</td><td>Optional</td><td>Mandatory</td><td>Optional (sync)</td></tr>
+      <tr><td>Google Calendar</td><td>Optional (token storage)</td><td>Optional (OAuth state)</td><td>Not required</td><td>Not required</td><td>Optional</td><td>Mandatory</td><td>Optional (sync)</td></tr>
+      <tr><td>Langfuse</td><td>Not required</td><td>Not required</td><td>Not required</td><td>Mandatory</td><td>Not required</td><td>Not required</td><td>Not required</td></tr>
+      <tr><td>Logfire</td><td>Optional</td><td>Not required</td><td>Not required</td><td>Not required</td><td>Mandatory</td><td>Not required</td><td>Not required</td></tr>
+    </table>
+    <p class="muted">M = Mandatory, O = Optional, NR = Not Required.</p>
+
+    <!-- PART G -->
+    <section class="anchor" id="part-g"></section>
+    <h2>Part G — Security and Secret Management</h2>
+    <div class="card">
+      <h3>G.1 Safe Handling Practices</h3>
+      <ul>
+        <li><strong>Never commit real API keys or secrets to version control.</strong> Use environment variables or your deployment platform's secret store.</li>
+        <li><strong>Never expose secrets in frontend variables.</strong> Frontend code runs in the browser; only non-sensitive configuration (e.g., API base URL) should be client-visible.</li>
+        <li><strong>Keep server-side secrets on the backend.</strong> <code>JWT_SECRET_KEY</code>, <code>LLM_OPENAI_API_KEY</code>, <code>GOOGLE_CLIENT_SECRET</code>, <code>LANGFUSE_SECRET_KEY</code>, <code>LOGFIRE_TOKEN</code> must never reach the browser.</li>
+        <li><strong>Use separate development and production credentials.</strong> Rotate compromised credentials immediately.</li>
+        <li><strong>Restrict API key permissions</strong> where the provider supports it (least privilege).</li>
+        <li><strong>Protect OAuth client secrets</strong> and never include them in client-side code or public repositories.</li>
+        <li><strong>Avoid logging credentials.</strong> ActFlow's structured logging excludes passwords, tokens, and raw SQL parameters.</li>
+        <li><strong>Avoid including secrets in screenshots or documentation.</strong> This document contains no secret values.</li>
+        <li><strong>Use your deployment platform's secret-management settings</strong> for production (e.g., AWS Secrets Manager, GCP Secret Manager, Kubernetes secrets).</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>G.2 What This Document Does NOT Contain</h3>
+      <ul>
+        <li>No real API keys, access tokens, or refresh tokens.</li>
+        <li>No database passwords or connection strings containing credentials.</li>
+        <li>No JWT signing keys.</li>
+        <li>No OAuth client secrets.</li>
+        <li>No Langfuse or Logfire ingest tokens.</li>
+      </ul>
+    </div>
+
+    <!-- PART H -->
+    <section class="anchor" id="part-h"></section>
+    <h2>Part H — Troubleshooting Guide</h2>
+
+    <div class="card">
+      <h3>H.1 Database Connection Refused</h3>
+      <ul>
+        <li><strong>Likely cause:</strong> PostgreSQL not running, wrong host/port, or network block.</li>
+        <li><strong>Configuration to check:</strong> <code>DATABASE_URL</code>.</li>
+        <li><strong>Verification:</strong> Confirm PostgreSQL is accepting connections; test with <code>psql</code> or a database client.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>H.2 Invalid Database URL</h3>
+      <ul>
+        <li><strong>Likely cause:</strong> URL scheme is not <code>postgresql+asyncpg://</code>.</li>
+        <li><strong>Configuration to check:</strong> <code>DATABASE_URL</code> must start with <code>postgresql+asyncpg://</code>.</li>
+        <li><strong>Verification:</strong> Check application startup logs for validation error.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>H.3 Migration Failure</h3>
+      <ul>
+        <li><strong>Likely cause:</strong> Alembic migration scripts fail against the target database.</li>
+        <li><strong>Configuration to check:</strong> <code>DATABASE_URL</code>, <code>backend/alembic.ini</code>.</li>
+        <li><strong>Verification:</strong> Run <code>alembic upgrade head</code> from the <code>backend/</code> directory and review output.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>H.4 Redis Unavailable</h3>
+      <ul>
+        <li><strong>Likely cause:</strong> Redis not running or <code>REDIS_URL</code> incorrect.</li>
+        <li><strong>Configuration to check:</strong> <code>REDIS_URL</code>, <code>REDIS_ENABLED</code>.</li>
+        <li><strong>Verification:</strong> If <code>REDIS_ENABLED=true</code>, Redis must be reachable or the application fails validation. Otherwise Redis is optional.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>H.5 Worker Not Processing Jobs</h3>
+      <ul>
+        <li><strong>Likely cause:</strong> ARQ worker not started, Redis unavailable, or <code>BACKGROUND_JOBS_ENABLED</code> not set.</li>
+        <li><strong>Configuration to check:</strong> <code>REDIS_URL</code>, <code>BACKGROUND_JOBS_ENABLED</code>.</li>
+        <li><strong>Verification:</strong> Confirm ARQ worker process is running and connected to Redis.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>H.6 LLM API Authentication Failure</h3>
+      <ul>
+        <li><strong>Likely cause:</strong> Invalid or missing <code>LLM_OPENAI_API_KEY</code>.</li>
+        <li><strong>Configuration to check:</strong> <code>LLM_OPENAI_API_KEY</code>, <code>LLM_OPENAI_BASE_URL</code>.</li>
+        <li><strong>Verification:</strong> Check Langfuse for failed generation traces with <code>AuthenticationError</code>.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>H.7 Unsupported Model</h3>
+      <ul>
+        <li><strong>Likely cause:</strong> Model name not valid for the configured endpoint.</li>
+        <li><strong>Configuration to check:</strong> <code>LLM_OPENAI_MODEL</code>, <code>LLM_FALLBACK_MODELS</code>.</li>
+        <li><strong>Verification:</strong> Check provider documentation for supported model names.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>H.8 LLM Timeout</h3>
+      <ul>
+        <li><strong>Likely cause:</strong> Provider slow to respond or timeout too short.</li>
+        <li><strong>Configuration to check:</strong> <code>LLM_TIMEOUT_SECONDS</code>.</li>
+        <li><strong>Verification:</strong> Increase timeout or check provider status.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>H.9 Langfuse Not Receiving Traces</h3>
+      <ul>
+        <li><strong>Likely cause:</strong> Credentials missing, <code>LANGFUSE_ENABLED</code> not set, or network unreachable.</li>
+        <li><strong>Configuration to check:</strong> <code>LANGFUSE_PUBLIC_KEY</code>, <code>LANGFUSE_SECRET_KEY</code>, <code>LANGFUSE_HOST</code>, <code>LANGFUSE_ENABLED</code>.</li>
+        <li><strong>Verification:</strong> Check application logs for Langfuse initialization warnings; traces should not break AI execution if Langfuse is down.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>H.10 Logfire Not Receiving Telemetry</h3>
+      <ul>
+        <li><strong>Likely cause:</strong> Token missing, <code>LOGFIRE_ENABLED</code> not set, or network unreachable.</li>
+        <li><strong>Configuration to check:</strong> <code>LOGFIRE_TOKEN</code>, <code>LOGFIRE_ENABLED</code>.</li>
+        <li><strong>Verification:</strong> Check application logs for Logfire initialization warnings; API execution continues without Logfire.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>H.11 Gmail OAuth Redirect Mismatch</h3>
+      <ul>
+        <li><strong>Likely cause:</strong> Redirect URI in Google Cloud Console does not match the callback URL used by ActFlow.</li>
+        <li><strong>Configuration to check:</strong> <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>, <code>FRONTEND_ORIGIN</code>.</li>
+        <li><strong>Verification:</strong> Compare the redirect URI registered in Google Cloud Console with your frontend callback URL.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>H.12 Google Calendar Permission Errors</h3>
+      <ul>
+        <li><strong>Likely cause:</strong> Calendar API not enabled in Google Cloud project or insufficient OAuth scopes.</li>
+        <li><strong>Configuration to check:</strong> Google Cloud Console (Calendar API enabled), OAuth consent screen scopes.</li>
+        <li><strong>Verification:</strong> Confirm <code>https://www.googleapis.com/auth/calendar.readonly</code> scope is granted.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>H.13 CORS Errors</h3>
+      <ul>
+        <li><strong>Likely cause:</strong> Frontend origin not in <code>FRONTEND_ORIGIN</code>.</li>
+        <li><strong>Configuration to check:</strong> <code>FRONTEND_ORIGIN</code>.</li>
+        <li><strong>Verification:</strong> Ensure the frontend URL exactly matches the configured origin (no trailing path, matching scheme).</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>H.14 JWT Configuration Errors</h3>
+      <ul>
+        <li><strong>Likely cause:</strong> Missing or weak <code>JWT_SECRET_KEY</code>.</li>
+        <li><strong>Configuration to check:</strong> <code>JWT_SECRET_KEY</code>, <code>JWT_ALGORITHM</code>.</li>
+        <li><strong>Verification:</strong> Application startup validates the secret is nonempty; production should use 32+ characters.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>H.15 Frontend Unable to Reach Backend</h3>
+      <ul>
+        <li><strong>Likely cause:</strong> Backend not running, CORS misconfigured, or frontend proxy misconfigured.</li>
+        <li><strong>Configuration to check:</strong> <code>FRONTEND_ORIGIN</code>, <code>frontend/vite.config.ts</code> (proxy to <code>http://127.0.0.1:8000</code>).</li>
+        <li><strong>Verification:</strong> Confirm backend is running and accessible; check browser console for CORS errors.</li>
+      </ul>
+    </div>
+  </main>
+
+  <footer>
+    ActFlow — Environment &amp; Integration Setup Guide · Version 1.0 · Generated 2026-11-11 · Based on implemented repository at C:\Actflow
+  </footer>
+
+  <button class="back-to-top" id="backToTop" title="Back to top">↑</button>
+
+  <script>
+    document.getElementById('backToTop').addEventListener('click', () => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    window.addEventListener('scroll', () => {
+      const btn = document.getElementById('backToTop');
+      if (window.scrollY > 300) btn.classList.add('visible');
+      else btn.classList.remove('visible');
+    });
+  </script>
+  </div>
+</body>
+</html>

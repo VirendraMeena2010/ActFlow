@@ -150,6 +150,54 @@ Every important workflow should provide enough information to understand:
 - What failed.
 - Whether recovery or reconciliation is required.
 
+## 3.7 Centralized Authorization Architecture
+
+ActFlow uses centralized, backend-enforced authorization. Frontend routing is never a security boundary.
+
+### Authorization Dimensions
+
+Every request carries an authenticated user identity. Authorization decisions consider five distinct dimensions:
+
+| Dimension | Meaning |
+|---|---|
+| Identity | The authenticated user (`user_id`). |
+| Organization membership | Whether the user belongs to the organization (`organization_id`). |
+| Organization role | Owner, Admin, or Member within the organization. |
+| Workspace membership | Whether the user is assigned to the workspace (`workspace_id`). |
+| Designation | Job title or function — not an authorization mechanism. |
+
+Organization roles must not automatically become workspace roles. Designation must not be treated as an authorization mechanism.
+
+### Required Authorization Checks
+
+| Operation | Check Required |
+|---|---|
+| Organization access | User is an active member of the organization. |
+| Workspace access | User has a workspace membership in the organization's workspace. |
+| Memory access | User has read/write permission for the specific memory scope. |
+| Conversation access | User owns the conversation or belongs to the conversation's workspace. |
+| Task/commitment access | User belongs to the workspace that owns the task or commitment. |
+| Assistant context retrieval | User's effective permissions filter retrieved memory and business records. |
+| AI tool execution | User is authorized for the requested tool and integration. |
+| Administrative operations | User has Owner or Admin role in the organization. |
+
+### Prohibited Patterns
+
+- Frontend visibility controlling access to data.
+- System prompts overriding backend authorization.
+- One user retrieving another user's private memory.
+- An admin retrieving an employee's private memory without an explicitly authorized access mechanism.
+- Employee assistants retrieving Admin Private Memory.
+- Admin assistants automatically retrieving employee private memories.
+- Employees accessing another workspace's private or workspace-shared memory.
+- Employees modifying Organization-Shared Memory.
+- Employees modifying Workspace-Shared Memory.
+- Organization roles automatically becoming workspace roles.
+- Designation independently granting administrative privileges.
+- Admin Private Memory accessed by an assistant operating in a different organization.
+
+---
+
 # 4. High-Level System Architecture
 
 ## 4.1 Logical Architecture
@@ -263,44 +311,55 @@ The frontend must not implement authoritative business logic.
 
 ## 5.2 Main Interface Areas
 
-### A. Daily Workspace
+ActFlow provides two separate application experiences.
+
+### A. Organization Admin Portal
+
+Accessible to the organization Owner and authorized Admins.
 
 Contains:
 
-- Daily Cockpit.
-- Daily schedule.
-- Priorities.
-- Tasks.
-- Commitments.
-- Important email context.
-- Upcoming meetings.
-- System-initialized conversations.
-- User-created daily conversations.
+- Organization overview.
+- Employee management.
+- Workspace management.
+- Employee invitations and onboarding.
+- Organization memory management.
+- Organization policies and rules.
+- Permissions and governance.
+- Audit history.
+- Organization settings.
 
-The workspace is associated with a specific operational date and configured timezone.
+The organization Owner is admin-only by default. The Owner must not automatically receive an employee workspace membership. An Owner may separately become an employee workspace member only through an explicit assignment if the product later supports that scenario.
 
-### B. General Assistant
+### B. Employee Workspace
 
-Contains:
+Each employee receives an individual workspace experience containing:
 
-- Independent conversations.
-- Conversation history.
-- General business discussions.
-- Research and planning.
-- Context-aware responses.
+- Personalized dashboard.
+- AI Assistant.
+- Daily Workspace.
+- Tasks and commitments.
+- Employee private memory.
+- Workspace-shared memory.
+- Organization-shared knowledge.
+- Relevant organizational context.
+- Integrations and account settings.
 
-It must not automatically create daily operational conversations.
+### Separation Requirements
+
+The Admin Portal and Employee Workspace must remain separate application experiences with backend-enforced authorization. Frontend routing separates them visually, but authorization must always be enforced by the backend.
 
 ### C. Shared Business Context
 
 Both environments can access authorized shared information such as:
 
-- Founder profile.
-- Business knowledge.
+- Founder Profile.
+- Business Knowledge.
 - Tasks.
 - Commitments.
 - Authorized integration data.
-- Persistent memory.
+- Persistent memory (subject to scope-based access control).
+
 
 ### D. Approval Interface
 
@@ -433,6 +492,28 @@ A workspace is an application-level context, not simply a conversation.
 The Daily Workspace is associated with a date and timezone.
 
 The General Assistant contains independent user-created conversations.
+
+## 7.2 Workspace Membership Rules
+
+Every employee must belong to exactly ONE workspace per organization.
+
+A user may belong to multiple organizations, with a separate workspace assignment in each organization.
+
+The database enforces this at the organization level:
+
+```text
+UNIQUE (organization_id, user_id)
+```
+
+A unique constraint on `(workspace_id, user_id)` alone is insufficient.
+
+The design must guarantee:
+
+- Workspace and organization IDs are consistent — a workspace membership cannot reference a workspace from another organization.
+- Only authorized admins can assign or reassign employees.
+- Workspace reassignment is auditable.
+- Employees cannot assign themselves to other workspaces.
+- Organization Owners do not receive automatic employee workspace assignments.
 
 ## 7.2 Daily Workspace Initialization
 
@@ -608,7 +689,44 @@ Context retrieval combines relevant information from:
 - Calendar events.
 - Other authorized business data.
 
-Retrieval must respect organization, user, and resource-level permissions.
+Retrieval must respect organization, user, workspace, and resource-level permissions.
+
+### Role-Aware Context Boundaries
+
+ActFlow supports separate admin and employee assistant contexts.
+
+**Admin assistant context may contain:**
+
+- Organization Admin's own organization-scoped private memories.
+- Authorized organization-shared memories (read-only unless creating or modifying).
+- Authorized workspace information.
+- Organization overview.
+- Employee and workspace information permitted by admin role.
+- Organization-level decisions and policies.
+- Authorized operational information.
+
+Must never automatically include another person's private memories.
+
+**Employee assistant context may contain:**
+
+- Employee's own private memories.
+- Employee's assigned workspace-shared memories (read-only).
+- Authorized organization-shared memories (read-only).
+- Employee's own tasks and commitments.
+- Relevant workspace context.
+- Authorized organizational context.
+
+Must never include:
+
+- Organization Admin Private Memory.
+- Other employees' private memories.
+- Unauthorized workspace information.
+- Restricted administrative information.
+
+Organization-shared rules and policies should be available to employee assistants across authorized workspaces. The system must not create separate copies of the same official company rule for every workspace. A shared organizational knowledge source with permission-aware retrieval is used instead.
+
+The context assembly architecture must be configurable and extensible, not hardcoded separately for every job designation.
+
 
 ## 8.5 Planning
 
@@ -945,6 +1063,7 @@ If action parameters change, the previous approval is no longer valid.
 - Idempotency should be used where appropriate.
 - External results must be verified when possible.
 - Uncertain outcomes must be reconciled rather than blindly retried.
+- An empty provider search is not proof of absence: reconciliation must wait out the provider's indexing delay and confirm with a second independent search before recording a terminal failure (NX-04-03).
 - Important execution events must be auditable.
 
 ## 11.5 Domain-Owned Execution

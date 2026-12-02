@@ -1,0 +1,1188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ActFlow — Complete System Architecture</title>
+<style>
+  :root {
+    /* Dark palette — layered charcoal surfaces */
+    --bg: #0b0f14;
+    --surface: #131923;
+    --surface-soft: #1c2430;
+    --surface-lift: #232d3a;
+    --ink: #f1f5f9;
+    --ink-soft: #94a3b8;
+    --muted: #64748b;
+    --line: #2d3748;
+    --line-soft: #334155;
+    --primary: #38bdf8;
+    --primary-soft: rgba(56, 189, 248, 0.12);
+    --accent: #22d3ee;
+    --success: #4ade80;
+    --danger: #f87171;
+    --warning: #fbbf24;
+    --radius: 8px;
+    --transition: 160ms ease;
+    --font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html { height: 100%; }
+  body {
+    margin: 0; min-width: 320px; font-family: var(--font);
+    color: var(--ink); background: var(--bg);
+    font-synthesis: none; text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page { min-height: 100vh; display: flex; flex-direction: column; }
+
+  /* ---------- Topbar ---------- */
+  header.topbar {
+    background: var(--surface); border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 32px; height: 72px; position: sticky; top: 0; z-index: 30;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 650; color: var(--primary); letter-spacing: -0.5px; }
+  .brand .mark { width: 32px; height: 32px; border-radius: 6px; background: var(--primary-soft); color: var(--primary); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; }
+  .doc-title { font-size: 13px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+
+  /* ---------- Layout ---------- */
+  main { flex: 1; padding: 48px 32px 64px; max-width: 1200px; margin: 0 auto; width: 100%; }
+  footer { background: var(--surface); border-top: 1px solid var(--line); padding: 24px 32px; font-size: 12px; color: var(--muted); text-align: center; }
+
+  /* ---------- Typography ---------- */
+  h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.5px; margin: 0 0 8px; color: var(--ink); }
+  h2 { font-size: 22px; font-weight: 600; letter-spacing: -0.4px; margin: 40px 0 12px; color: var(--ink); padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 16px; font-weight: 600; letter-spacing: -0.2px; margin: 24px 0 8px; color: var(--ink-soft); }
+  h4 { font-size: 14px; font-weight: 600; margin: 16px 0 6px; color: var(--ink-soft); }
+  p { font-size: 14px; line-height: 1.7; color: var(--ink-soft); margin: 0 0 12px; }
+  ul, ol { font-size: 14px; line-height: 1.7; color: var(--ink-soft); margin: 0 0 16px; padding-left: 22px; }
+  li { margin-bottom: 6px; }
+  code { font-family: var(--mono); font-size: 12px; background: var(--surface-soft); color: var(--primary); padding: 2px 6px; border-radius: 4px; }
+  pre { background: #070c12; color: #e2e8f0; padding: 16px; border-radius: var(--radius); overflow-x: auto; font-size: 12px; line-height: 1.5; margin: 16px 0; border: 1px solid var(--line); }
+
+  /* ---------- Cards ---------- */
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 24px; margin: 16px 0; }
+  .card h3 { margin-top: 0; }
+  .diagram { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 24px; margin: 20px 0; text-align: center; }
+  .diagram h3 { margin-top: 0; }
+  .mermaid { text-align: center; margin: 16px 0; }
+
+  /* ---------- Tables ---------- */
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13px; }
+  th { background: var(--surface-soft); color: var(--ink-soft); font-weight: 600; text-align: left; padding: 10px 12px; border-bottom: 2px solid var(--line); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+  td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--ink-soft); }
+  tr:hover td { background: var(--surface-lift); }
+  tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
+
+  /* ---------- Badges & status ---------- */
+  .badge { display: inline-flex; align-items: center; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.4px; }
+  .badge-impl { background: rgba(74, 222, 128, 0.15); color: var(--success); border: 1px solid rgba(74, 222, 128, 0.25); }
+  .badge-partial { background: rgba(251, 191, 36, 0.15); color: var(--warning); border: 1px solid rgba(251, 191, 36, 0.25); }
+  .badge-planned { background: rgba(148, 163, 184, 0.15); color: var(--ink-soft); border: 1px solid rgba(148, 163, 184, 0.25); }
+  .badge-notfound { background: rgba(248, 113, 113, 0.15); color: var(--danger); border: 1px solid rgba(248, 113, 113, 0.25); }
+  .badge-passed { background: rgba(74, 222, 128, 0.15); color: var(--success); border: 1px solid rgba(74, 222, 128, 0.25); }
+  .badge-failed { background: rgba(248, 113, 113, 0.15); color: var(--danger); border: 1px solid rgba(248, 113, 113, 0.25); }
+  .badge-blocked { background: rgba(251, 191, 36, 0.15); color: var(--warning); border: 1px solid rgba(251, 191, 36, 0.25); }
+  .badge-partial-t { background: rgba(251, 191, 36, 0.15); color: var(--warning); border: 1px solid rgba(251, 191, 36, 0.25); }
+  .badge-notverified { background: rgba(148, 163, 184, 0.15); color: var(--ink-soft); border: 1px solid rgba(148, 163, 184, 0.25); }
+
+  /* ---------- Layout helpers ---------- */
+  .grid { display: grid; gap: 16px; }
+  .grid-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+  .flow-step { display: flex; align-items: center; gap: 10px; margin: 10px 0; padding: 12px 16px; background: var(--surface-soft); border-radius: var(--radius); border-left: 3px solid var(--primary); }
+  .flow-num { width: 24px; height: 24px; border-radius: 50%; background: var(--primary); color: #020617; font-weight: 700; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .anchor { scroll-margin-top: 90px; }
+
+  /* ---------- TOC ---------- */
+  .toc { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 24px; margin: 24px 0; }
+  .toc h3 { margin-top: 0; font-size: 16px; margin-bottom: 16px; color: var(--ink); }
+  .toc ul { list-style: none; padding: 0; margin: 0; }
+  .toc li { margin: 6px 0; font-size: 13px; }
+  .toc li a { color: var(--ink-soft); text-decoration: none; display: block; padding: 4px 8px; border-radius: 4px; }
+  .toc li a:hover { color: var(--primary); background: var(--surface-soft); }
+
+  /* ---------- Cover ---------- */
+  .cover { background: radial-gradient(circle at 50% 0%, #131923 0%, #0b0f14 100%); color: var(--ink); padding: 80px 32px; border-radius: 0 0 48px 0; margin-bottom: 40px; position: relative; overflow: hidden; border: 1px solid var(--line); }
+  .cover::before { content: ''; position: absolute; top: -20%; right: -20%; width: 40%; height: 40%; background: radial-gradient(circle, rgba(56, 189, 248, 0.08) 0%, transparent 70%); pointer-events: none; }
+  .cover h1 { color: var(--ink); font-size: 40px; margin-bottom: 16px; letter-spacing: -1px; }
+  .cover p { color: var(--ink-soft); font-size: 17px; line-height: 1.6; margin-bottom: 24px; }
+  .cover-meta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+  .cover-meta div { background: var(--surface-soft); border: 1px solid var(--line); border-radius: 6px; padding: 8px 14px; font-size: 12px; color: var(--ink-soft); }
+
+  /* ---------- Utility boxes ---------- */
+  .warning-box { background: rgba(251, 191, 36, 0.1); border: 1px solid rgba(251, 191, 36, 0.25); border-radius: var(--radius); padding: 14px 18px; margin: 16px 0; font-size: 13px; color: var(--warning); }
+  .info-box { background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: var(--radius); padding: 14px 18px; margin: 16px 0; font-size: 13px; color: var(--primary); }
+  .muted { color: var(--muted); }
+  .method-get { color: var(--success); font-weight: 600; }
+  .method-post { color: var(--primary); font-weight: 600; }
+  .method-patch { color: var(--warning); font-weight: 600; }
+  .method-delete { color: var(--danger); font-weight: 600; }
+
+  /* ---------- Copy buttons ---------- */
+  .copy-btn {
+    background: var(--surface-lift); border: 1px solid var(--line); color: var(--ink-soft);
+    border-radius: 4px; font-size: 11px; padding: 2px 8px; cursor: pointer;
+  }
+  .copy-btn:hover { color: var(--primary); border-color: var(--primary); }
+
+  /* ---------- Back to top ---------- */
+  .back-to-top {
+    position: fixed; bottom: 24px; right: 24px; z-index: 50;
+    background: var(--primary); color: #020617; border: none; border-radius: 50%;
+    width: 44px; height: 44px; font-weight: 700; font-size: 14px; cursor: pointer;
+    opacity: 0; transform: translateY(10px); transition: opacity 160ms ease, transform 160ms ease;
+  }
+  .back-to-top.visible { opacity: 1; transform: translateY(0); }
+
+  /* ---------- Responsive ---------- */
+  @media (max-width: 768px) {
+    header.topbar { padding: 0 16px; }
+    main { padding: 24px 16px 48px; }
+    .grid-2 { grid-template-columns: 1fr; }
+    .cover { padding: 48px 16px; border-radius: 0 0 24px 0; }
+    .back-to-top { bottom: 16px; right: 16px; }
+  }
+
+  /* ---------- Print ---------- */
+  @media print {
+    body { background: #0b0f14; color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    header.topbar, footer, .back-to-top { display: none; }
+    main { padding: 0; }
+    .card, .diagram { break-inside: avoid; }
+    h2, h3 { break-after: avoid; }
+    .cover { border-radius: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="topbar">
+    <div class="brand">
+      <div class="mark">AF</div>
+      <span>ActFlow</span>
+    </div>
+    <div class="doc-title">Complete System Architecture · Technical Reference</div>
+  </header>
+
+  <main>
+    <!-- Cover -->
+    <section class="cover">
+      <h1>ActFlow</h1>
+      <p>Complete System Architecture — Technical Reference for the ActFlow AI-Powered Executive Workspace</p>
+      <div class="cover-meta">
+        <div><strong>Document:</strong> ACTFLOW_COMPLETE_SYSTEM_ARCHITECTURE.html</div>
+        <div><strong>Version:</strong> 1.0</div>
+        <div><strong>Status:</strong> Active — based on implemented repository</div>
+        <div><strong>Repository:</strong> C:\Actflow</div>
+        <div><strong>Generated:</strong> 2026-11-11</div>
+      </div>
+    </section>
+
+    <!-- Table of Contents -->
+    <div class="toc">
+      <h3>Table of Contents</h3>
+      <ul>
+        <li><a href="#part-a">Part A — Product &amp; System Overview</a></li>
+        <li><a href="#part-b">Part B — Complete User Flows</a></li>
+        <li><a href="#part-c">Part C — High-Level Design (HLD)</a></li>
+        <li><a href="#part-d">Part D — Low-Level Design (LLD)</a></li>
+        <li><a href="#part-e">Part E — API &amp; Data Flow Reference</a></li>
+        <li><a href="#part-f">Part F — Security, Reliability &amp; Observability</a></li>
+        <li><a href="#part-g">Part G — Architecture Decisions &amp; Gaps</a></li>
+      </ul>
+    </div>
+
+    <!-- PART A -->
+    <section class="anchor" id="part-a"></section>
+    <h2>Part A — Product &amp; System Overview</h2>
+
+    <div class="card">
+      <h3>A.1 What ActFlow Is</h3>
+      <p>ActFlow is an AI-powered executive assistant designed for founders, executives, and business leaders. It provides a unified operating workspace for business context and persistent memory, daily prioritization, task and commitment management, email intelligence, calendar and meeting intelligence, context-aware AI conversations, and controlled external action execution.</p>
+      <p>ActFlow functions as a reliable business operating assistant, not simply a conversational chatbot. Its AI capabilities operate within explicit business rules, authorization boundaries, and backend-controlled execution workflows.</p>
+    </div>
+
+    <div class="card">
+      <h3>A.2 Target Users</h3>
+      <table>
+        <tr><th>User Type</th><th>Role</th><th>Primary Responsibilities</th></tr>
+        <tr><td>Organization Admin</td><td>Founder / executive who owns an ActFlow organization</td><td>Creates organizations, manages employees and workspaces, oversees organization memory and settings, audits activity.</td></tr>
+        <tr><td>Employee</td><td>Team member assigned to exactly one workspace</td><td>Uses Daily Workspace, AI Assistant, memory, tasks and commitments, calendar and email intelligence within assigned workspace.</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>A.3 Core Product Capabilities (Implemented)</h3>
+      <ul>
+        <li><strong>Organizations &amp; Workspaces:</strong> Multi-tenant organization model with workspaces (daily/general types), employee membership, and role-based access.</li>
+        <li><strong>Authentication:</strong> JWT-based auth with bcrypt password hashing, registration, login, logout, password change, mandatory first-login password change for employees, and token versioning for revocation.</li>
+        <li><strong>Admin Portal:</strong> Admin dashboard, workspace management, employee creation and management, organization settings, memory management, audit history.</li>
+        <li><strong>Employee Experience:</strong> My workspace view, Daily Cockpit, General Assistant, memory, tasks and commitments, password change.</li>
+        <li><strong>Memory System:</strong> Explicit user-confirmed memory with organization/workspace/private scopes, versioning, supersession, exclusion, lexical search, and audit trails.</li>
+        <li><strong>Tasks &amp; Commitments:</strong> Task and commitment lifecycle with status, priority, due dates, linking, archiving, and explicit fulfillment separate from task completion.</li>
+        <li><strong>Daily Cockpit:</strong> Date-bound operational view with work summaries, calendar events, email messages, and daily conversations.</li>
+        <li><strong>AI Assistant:</strong> General Assistant with context-aware conversations, independent of Daily conversations.</li>
+        <li><strong>Google Integration:</strong> OAuth connection for Gmail and Google Calendar with token storage and sync status.</li>
+        <li><strong>Audit:</strong> Audit event recording for organization, membership, workspace, memory, and work operations.</li>
+        <li><strong>LLM Gateway:</strong> LiteLLM-backed gateway with provider routing, fallback, retries, timeouts, circuit breakers, token usage tracking, and Langfuse observability.</li>
+        <li><strong>LangGraph Workflows:</strong> Extraction workflow with checkpointing and LangGraph callback-based Langfuse tracing.</li>
+        <li><strong>Observability:</strong> Langfuse for AI/LLM observability; Logfire for FastAPI/backend observability.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>A.4 System Boundaries</h3>
+      <table>
+        <tr><th>Boundary</th><th>Description</th></tr>
+        <tr><td>Authentication boundary</td><td>Protected routes require valid JWT; identity separated by role (admin vs member).</td></tr>
+        <tr><td>Organization isolation</td><td>All data queries are scoped by organization_id; no cross-organization data access.</td></tr>
+        <tr><td>Workspace isolation</td><td>Employees access only their assigned workspace; Admins can access all workspaces in their organization.</td></tr>
+        <tr><td>Admin/Employee separation</td><td>Exactly one Admin per organization; Admin is not an employee and has no workspace membership.</td></tr>
+        <tr><td>AI execution boundary</td><td>LLM providers accessed through gateway; no direct provider access from frontend.</td></tr>
+        <tr><td>External integration boundary</td><td>Gmail/Calendar via OAuth; backend-managed token storage; user consent required for actions.</td></tr>
+      </table>
+    </div>
+
+    <div class="diagram">
+      <h3>A.5 System Context Diagram</h3>
+      <div class="mermaid">
+graph TD
+    subgraph Frontend ["ActFlow Frontend"]
+      A["Landing / Signin / Signup"]
+      B["Admin Portal"]
+      C["Employee Workspace"]
+    end
+    subgraph Backend ["ActFlow Backend"]
+      D["Auth Service"]
+      E["Organization Service"]
+      F["Work Service"]
+      G["Memory Service"]
+      H["Conversation Service"]
+      I["LLM Gateway"]
+      J["Audit Service"]
+    end
+    subgraph Data ["Data Layer"]
+      K[("PostgreSQL + pgvector")]
+    end
+    subgraph External ["External Services"]
+      L["LLM Providers via LiteLLM"]
+      M["Google Gmail / Calendar OAuth"]
+      N["Langfuse AI Observability"]
+      O["Logfire Backend Observability"]
+    end
+    A -->|HTTPS/JWT| D
+    B -->|HTTPS/JWT| D
+    C -->|HTTPS/JWT| D
+    D -->|SQL| K
+    E -->|SQL| K
+    F -->|SQL| K
+    G -->|SQL| K
+    H -->|SQL| K
+    I -->|HTTP| L
+    J -->|SQL| K
+    I -.->|trace| N
+    Backend -.->|trace| O
+    </div>
+    </div>
+
+    <!-- PART B -->
+    <section class="anchor" id="part-b"></section>
+    <h2>Part B — Complete User Flows</h2>
+
+    <div class="card">
+      <h3>B.1 Organization Admin Journey</h3>
+      <div class="flow-step"><span class="flow-num">1</span><strong>Registration &amp; Organization Creation:</strong> Admin registers at /register → receives JWT → redirected to /onboarding → creates organization (name, slug, timezone) → becomes the single Admin with no employee workspace.</div>
+      <div class="flow-step"><span class="flow-num">2</span><strong>Admin Authentication:</strong> Login at /login → validates credentials → issues JWT with token_version → redirects to Admin Portal (/admin).</div>
+      <div class="flow-step"><span class="flow-num">3</span><strong>Organization Management:</strong> Views organization details at /admin/organization → updates name/timezone → audit event recorded.</div>
+      <div class="flow-step"><span class="flow-num">4</span><strong>Workspace Creation:</strong> Creates workspace at /admin/workspaces → workspace type (daily/general) → name → timezone → audit event recorded.</div>
+      <div class="flow-step"><span class="flow-num">5</span><strong>Employee Creation:</strong> Creates employee at /admin/employees → email, display name, position, temporary password, workspace assignment → user created with must_change_password=true → workspace membership assigned → audit event recorded.</div>
+      <div class="flow-step"><span class="flow-num">6</span><strong>Employee Assignment:</strong> Assigns employee to workspace via /admin/employees → WorkspaceMembership created → employee can only access assigned workspace.</div>
+      <div class="flow-step"><span class="flow-num">7</span><strong>Organization Settings:</strong> Updates organization name/timezone at /admin/organization → audit event recorded.</div>
+      <div class="flow-step"><span class="flow-num">8</span><strong>Organization Memory:</strong> Manages shared business memory at /admin/memory → creates, inspects, corrects, supersedes, excludes memory records → organization-wide scope.</div>
+      <div class="flow-step"><span class="flow-num">9</span><strong>Admin Private Memory:</strong> Admin creates private memory scoped to admin_private → only the Admin can read/edit → scoped to organization.</div>
+      <div class="flow-step"><span class="flow-num">10</span><strong>Integrations:</strong> Views Google connection status at /daily → connects Gmail/Calendar via OAuth → token stored backend-managed.</div>
+      <div class="flow-step"><span class="flow-num">11</span><strong>Monitoring &amp; Audit:</strong> Views audit history at /admin/audit → audit events for organization, membership, workspace, memory, work operations.</div>
+    </div>
+
+    <div class="card">
+      <h3>B.2 Employee Journey</h3>
+      <div class="flow-step"><span class="flow-num">1</span><strong>Employee Login:</strong> Employee logs in at /login → if must_change_password=true → redirected to /change-password → mandatory 12+ character password change → token version incremented → redirects to workspace.</div>
+      <div class="flow-step"><span class="flow-num">2</span><strong>Workspace Access:</strong> Lands at /employee → shows assigned workspace → links to Daily Workspace, Assistant, Memory, Work.</div>
+      <div class="flow-step"><span class="flow-num">3</span><strong>Daily Workspace:</strong> Opens /daily → initializes operational day → loads Daily Cockpit → tasks, commitments, calendar events, email messages → navigation between dates.</div>
+      <div class="flow-step"><span class="flow-num">4</span><strong>AI Assistant:</strong> Opens /assistant → General Assistant conversations → independent of Daily conversations → context-aware responses.</div>
+      <div class="flow-step"><span class="flow-num">5</span><strong>Conversations:</strong> Message exchange stored with conversation history → independent per environment (Daily vs General).</div>
+      <div class="flow-step"><span class="flow-num">6</span><strong>Memory Access:</strong> Opens /memory → views organization/workspace/private memory → creates new memory → inspects versions → searches lexically.</div>
+      <div class="flow-step"><span class="flow-num">7</span><strong>Tasks &amp; Commitments:</strong> Opens /work → creates tasks and commitments → views all records → links tasks to commitments → archives records.</div>
+      <div class="flow-step"><span class="flow-num">8</span><strong>Meetings &amp; Calendar:</strong> Calendar events shown in Daily Cockpit when Google connected → no changes or approval workflow implemented.</div>
+      <div class="flow-step"><span class="flow-num">9</span><strong>Email Intelligence:</strong> Email messages shown in Daily Cockpit when Google connected → no priority classification or send approvals implemented.</div>
+      <div class="flow-step"><span class="flow-num">10</span><strong>Settings:</strong> Password change at /change-password → workspace context managed by Admin only.</div>
+      <div class="flow-step"><span class="flow-num">11</span><strong>Logout:</strong> Sign out → token revoked (token_version incremented) → redirected to signin.</div>
+    </div>
+
+    <div class="card">
+      <h3>B.3 Authorization Boundaries (Enforced by Backend)</h3>
+      <table>
+        <tr><th>Rule</th><th>Admin</th><th>Employee</th></tr>
+        <tr><td>One Admin per organization</td><td>Exactly one active admin membership</td><td>Cannot be admin</td></tr>
+        <tr><td>Admin is not an employee</td><td>No workspace membership</td><td>Must have one workspace</td></tr>
+        <tr><td>Organization creation</td><td>Can create via /onboarding</td><td>Cannot access /onboarding</td></tr>
+        <tr><td>Organization switching</td><td>Admin settings → Change Organization</td><td>Not exposed</td></tr>
+        <tr><td>Workspace access</td><td>All workspaces in organization</td><td>Assigned workspace only</td></tr>
+        <tr><td>Employee creation</td><td>Can create employees</td><td>Cannot create</td></tr>
+        <tr><td>Workspace memory write</td><td>Admin-managed</td><td>Read-only in assigned workspace</td></tr>
+        <tr><td>Private memory</td><td>Admin-private scope</td><td>Private scope</td></tr>
+        <tr><td>Organization memory</td><td>Read/write</td><td>Read (creator permissions retained)</td></tr>
+      </table>
+      <p class="muted">Backend authorization is the source of truth. Frontend visibility changes are not a security control.</p>
+    </div>
+
+    <!-- PART C -->
+    <section class="anchor" id="part-c"></section>
+    <h2>Part C — High-Level Design (HLD)</h2>
+
+    <div class="card">
+      <h3>C.1 Frontend Architecture</h3>
+      <ul>
+        <li><strong>Framework:</strong> React with TypeScript, React Router for client-side routing.</li>
+        <li><strong>Entry point:</strong> src/main.tsx mounts the app with routing and providers.</li>
+        <li><strong>State management:</strong> React context providers (AuthContext, OrgContext) for authentication and organization state.</li>
+        <li><strong>Routing:</strong> Public routes (/login, /register, /onboarding) and protected routes (/admin/*, /employee, /daily, /assistant, /memory, /work, /change-password).</li>
+        <li><strong>Layouts:</strong> App shell with sticky header (brand, navigation, sign-out), page sections with max-width container.</li>
+        <li><strong>API clients:</strong> orgClient, api.ts, dailyClient, integrationClient, memoryClient, workClient, oauthSession — typed fetch-based clients.</li>
+        <li><strong>Dark theme:</strong> CSS design system based on landing/signin/signup pages.</li>
+        <li><strong>Responsive:</strong> Sidebar hidden below 768px, collapsible header navigation, stack-based layouts on mobile.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>C.2 Backend Architecture</h3>
+      <ul>
+        <li><strong>Framework:</strong> FastAPI with async SQLAlchemy (PostgreSQL + pgvector).</li>
+        <li><strong>Application lifecycle:</strong> lifespan.py manages startup (DB engine, observability config) and shutdown (DB close, telemetry flush).</li>
+        <li><strong>Routing:</strong> API routers organized by domain (auth, organizations, employees, workspaces, memories, tasks, commitments, conversations, audit, integrations).</li>
+        <li><strong>Dependency injection:</strong> get_db_session, get_current_user, work_service, memory_service via FastAPI Depends.</li>
+        <li><strong>Domain services:</strong> organization.py, auth.py, workspace_membership.py, work.py, memory/service.py, conversation.py, audit.py.</li>
+        <li><strong>Infrastructure:</strong> db/session.py (engine, session factory), checkpoint/postgres.py (LangGraph checkpointer).</li>
+        <li><strong>Access control:</strong> services/access.py — get_authorized_organization, get_authorized_workspace, require_organization_admin.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>C.3 Database Architecture</h3>
+      <ul>
+        <li><strong>Primary database:</strong> PostgreSQL with pgvector extension.</li>
+        <li><strong>ORM:</strong> SQLAlchemy 2.0 async with declarative models.</li>
+        <li><strong>Multi-tenancy:</strong> organization_id foreign key on all tenant-scoped tables; queries always filter by organization.</li>
+        <li><strong>Soft deletes:</strong> deleted_at timestamp on organizations, memberships, workspaces, users, memory records, conversations, messages.</li>
+        <li><strong>Audit:</strong> Audit events recorded for all state-changing operations.</li>
+        <li><strong>Full-text search:</strong> PostgreSQL tsvector/tsquery for lexical memory search.</li>
+        <li><strong>Checkpointing:</strong> LangGraph PostgreSQL checkpointer for workflow state persistence.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>C.4 Redis Architecture</h3>
+      <div class="warning-box"><strong>Redis is NOT implemented in the current repository.</strong><br>The codebase references Redis in background job configuration (app/background/) but no Redis client connection, queue, or caching layer is wired into the application.</div>
+    </div>
+
+    <div class="card">
+      <h3>C.5 Background Job Architecture</h3>
+      <ul>
+        <li><strong>Framework:</strong> arq (async Redis job queue) referenced in app/background/.</li>
+        <li><strong>Configuration:</strong> app/background/settings.py — queue client, job settings.</li>
+        <li><strong>Worker:</strong> app/background/worker.py — job worker entry point.</li>
+        <li><strong>Jobs:</strong> app/background/jobs.py — job definitions.</li>
+        <li><strong>Status:</strong> Code exists but not wired to a running Redis instance; background jobs are not executed in the current deployment.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>C.6 AI / LLM Architecture</h3>
+      <ul>
+        <li><strong>Gateway:</strong> LiteLLM-backed gateway (app/llm/litellm_gateway.py) replacing the custom provider abstraction.</li>
+        <li><strong>Provider routing:</strong> Router selects primary provider with fallback ordering.</li>
+        <li><strong>Circuit breakers:</strong> Per-provider circuit breaker with failure threshold, recovery timeout, half-open probe.</li>
+        <li><strong>Retry &amp; timeout:</strong> Configurable max retries (0-3), timeout seconds, per-request timeout.</li>
+        <li><strong>Token usage &amp; cost:</strong> TokenUsage tracking, estimated cost extraction from LiteLLM hidden params.</li>
+        <li><strong>Structured output:</strong> JSON schema validation via jsonschema.</li>
+        <li><strong>Streaming:</strong> Server-sent streaming with content length limits.</li>
+        <li><strong>Observability:</strong> Langfuse integration for every generation (trace_id, request_id, model, tokens, latency, cost, status, retries, fallback).</li>
+        <li><strong>Persistence:</strong> Optional persist callback for usage records to database.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>C.7 LangGraph Agent Architecture</h3>
+      <ul>
+        <li><strong>Framework:</strong> LangGraph with PostgreSQL checkpointer.</li>
+        <li><strong>Workflow:</strong> ExtractionWorkflow (app/llm/langgraph_workflows.py) — stateful workflow for conversation extraction.</li>
+        <li><strong>State:</strong> ExtractionWorkflowState with conversation_history, workspace_id, user_id, organization_id, thread_id, status.</li>
+        <li><strong>Checkpointing:</strong> PostgreSQL-based checkpointer persists workflow state across runs.</li>
+        <li><strong>Run / Resume:</strong> run() starts or resumes a workflow thread; resume() continues a paused workflow.</li>
+        <li><strong>Observability:</strong> LangfuseLangGraphHandler (BaseCallbackHandler) traces node execution, LLM calls, tool calls, chain lifecycle.</li>
+        <li><strong>Concurrency:</strong> Per-thread async lock prevents concurrent modifications to the same workflow.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>C.8 Memory Architecture</h3>
+      <ul>
+        <li><strong>Service:</strong> MemoryService (app/memory/service.py) with full CRUD, versioning, supersession, exclusion, search.</li>
+        <li><strong>Scopes:</strong> organization (shared), workspace (Admin-managed shared), private (employee), admin_private (Admin only).</li>
+        <li><strong>Types:</strong> Founder Profile, Business Knowledge, Recent Operations, Ephemeral Context.</li>
+        <li><strong>Statuses:</strong> active, superseded, excluded.</li>
+        <li><strong>Versioning:</strong> MemoryVersion snapshots every change with change_type and change_reason.</li>
+        <li><strong>Validity:</strong> valid_from / valid_until with timezone-aware future-date validation; Recent Operations requires expiry within 14 days.</li>
+        <li><strong>Search:</strong> PostgreSQL lexical search (tsvector/tsquery) with term coverage ranking.</li>
+        <li><strong>Access control:</strong> MemoryAccess class enforces scope-based read/create/edit permissions; workspace memory is Admin-write only.</li>
+        <li><strong>Source tracking:</strong> source_type (user_input / conversation) and source_reference for provenance.</li>
+        <li><strong>Audit:</strong> Every memory operation recorded as audit event.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>C.9 Authentication &amp; Authorization</h3>
+      <ul>
+        <li><strong>Auth service:</strong> app/services/auth.py — bcrypt hashing (72-byte limit), JWT creation/decoding, registration, login, logout, password change, token revocation.</li>
+        <li><strong>JWT:</strong> HS256 signed tokens with sub, iat, exp, token_version claims; configurable expiry.</li>
+        <li><strong>Token versioning:</strong> token_version incremented on password change and logout; invalidates all existing tokens for a user.</li>
+        <li><strong>Rate limiting:</strong> AuthRateLimiter — per-process bounded rate limiting for register/login (5/10 attempts per 60s window).</li>
+        <li><strong>Mandatory password change:</strong> must_change_password flag on user creation; employees redirected to /change-password before workspace access.</li>
+        <li><strong>Authorization:</strong> role-based (admin/member) with organization and workspace access checks; exactly one Admin per organization.</li>
+        <li><strong>Identity separation:</strong> Admin and Employee are separate identities; an identity cannot hold both roles in the same organization.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>C.10 External Integrations</h3>
+      <ul>
+        <li><strong>Google OAuth:</strong> Gmail and Google Calendar connection via OAuth 2.0 flow.</li>
+        <li><strong>Token storage:</strong> Backend-managed OAuth token storage (not exposed to frontend).</li>
+        <li><strong>Integration status:</strong> /integrations/google/status endpoint returns connection state, last synced, per-service (gmail/calendar) status.</li>
+        <li><strong>Connect / Disconnect:</strong> OAuth authorization URL generation → redirect to Google → callback handler → token storage; disconnect revokes and clears tokens.</li>
+        <li><strong>Daily Cockpit data:</strong> Connected calendar events and email messages surfaced in Daily Cockpit; no write/send/approval workflow implemented.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>C.11 Observability Architecture</h3>
+      <table>
+        <tr><th>Responsibility</th><th>Platform</th><th>Implementation</th></tr>
+        <tr><td>LLM generations</td><td>Langfuse</td><td>litellm_gateway.py calls observer.record_llm_generation()</td></tr>
+        <tr><td>Token usage &amp; cost</td><td>Langfuse</td><td>TokenUsage + estimated_cost from LiteLLM response</td></tr>
+        <tr><td>Prompt observability</td><td>Langfuse</td><td>trace_id, model, task_type metadata</td></tr>
+        <tr><td>LangGraph execution</td><td>Langfuse</td><td>LangfuseLangGraphHandler callback on workflow run/resume</td></tr>
+        <tr><td>AI tool execution</td><td>Langfuse</td><td>on_tool_start/end/error callback methods</td></tr>
+        <tr><td>FastAPI HTTP requests</td><td>Logfire</td><td>logfire.instrument_fastapi() in lifespan.py</td></tr>
+        <tr><td>SQLAlchemy queries</td><td>Logfire</td><td>logfire.instrument_sqlalchemy() on engine</td></tr>
+        <tr><td>External HTTP requests</td><td>Logfire</td><td>logfire.instrument_httpx() + logfire.instrument_requests()</td></tr>
+        <tr><td>Backend exceptions</td><td>Logfire</td><td>logfire_observer.log_exception()</td></tr>
+        <tr><td>Background jobs</td><td>Logfire</td><td>logfire_observer.log_background_job()</td></tr>
+      </table>
+      <p class="muted">Both systems gracefully degrade when credentials are missing — telemetry failures never break business execution.</p>
+    </div>
+
+    <div class="diagram">
+      <h3>C.12 AI Execution Architecture</h3>
+      <div class="mermaid">
+sequenceDiagram
+    participant F as Frontend
+    participant API as FastAPI
+    participant GW as LLM Gateway (LiteLLM)
+    participant L as LLM Provider
+    participant LF as Langfuse
+    participant LG as Logfire
+    F->>API: POST /conversations (JWT)
+    API->>GW: LLMRequest (trace_id, correlation_id)
+    GW->>LF: record_llm_generation (start)
+    GW->>L: completion request
+    L-->>GW: response + usage
+    GW->>LF: record_llm_generation (success, tokens, cost)
+    GW-->>API: LLMResponse
+    API-->>F: AI response
+    API-.->LG: HTTP request trace
+      </div>
+    </div>
+
+    <div class="diagram">
+      <h3>C.13 Backend Module Relationships</h3>
+      <div class="mermaid">
+graph TD
+    subgraph API ["API Routes"]
+      R1[auth]
+      R2[organizations]
+      R3[workspaces]
+      R4[employees]
+      R5[memories]
+      R6[tasks]
+      R7[commitments]
+      R8[conversations]
+      R9[audit]
+      R10[integrations]
+    end
+    subgraph Services ["Domain Services"]
+      S1[Auth Service]
+      S2[Organization Service]
+      S3[Work Service]
+      S4[Memory Service]
+      S5[Access Control]
+      S6[Audit Service]
+    end
+    subgraph AI ["AI Layer"]
+      A1[LLM Gateway]
+      A2[LangGraph Workflows]
+      A3[Providers]
+    end
+    subgraph Data ["Data Layer"]
+      D1[(PostgreSQL)]
+      D2[(pgvector)]
+      D3[(LangGraph Checkpointer)]
+    end
+    R1 --> S1
+    R2 --> S2
+    R3 --> S2
+    R4 --> S2
+    R5 --> S4
+    R6 --> S3
+    R7 --> S3
+    R8 --> S1
+    R9 --> S6
+    R10 --> S1
+    A1 --> A3
+    A2 --> D3
+    S2 --> D1
+    S3 --> D1
+    S4 --> D1
+    S4 --> D2
+    </div>
+    </div>
+
+    <div class="diagram">
+      <h3>C.14 Authentication &amp; Authorization Boundaries</h3>
+      <div class="mermaid">
+graph TD
+    subgraph Public ["Public (No Auth)"]
+      P1["/login"]
+      P2["/register"]
+      P3["/onboarding"]
+    end
+    subgraph Admin ["Admin (JWT + admin role)"]
+      A1["/admin/*"]
+      A2["/admin/audit"]
+      A3["/admin/settings"]
+    end
+    subgraph Employee ["Employee (JWT + member role)"]
+      E1["/employee"]
+      E2["/daily"]
+      E3["/assistant"]
+      E4["/memory"]
+      E5["/work"]
+      E6["/change-password"]
+    end
+    subgraph Auth ["Auth Layer"]
+      AU1["JWT validation"]
+      AU2["token_version check"]
+      AU3["role-based access"]
+      AU4["org/workspace isolation"]
+    end
+    P1 --> AU1
+    P2 --> AU1
+    P3 --> AU1
+    A1 --> AU2
+    A2 --> AU3
+    A3 --> AU3
+    E1 --> AU2
+    E2 --> AU4
+    E3 --> AU4
+    E4 --> AU4
+    E5 --> AU4
+    E6 --> AU2
+    </div>
+    </div>
+
+    <!-- PART D -->
+    <section class="anchor" id="part-d"></section>
+    <h2>Part D — Low-Level Design (LLD)</h2>
+
+    <div class="card">
+      <h3>D.1 Backend — FastAPI Application Lifecycle</h3>
+      <p><strong>Responsibility:</strong> Application startup, shutdown, middleware, observability initialization.</p>
+      <p><strong>Important files:</strong> app/main.py, app/lifespan.py, app/core/config.py</p>
+      <p><strong>Main functions:</strong></p>
+      <ul>
+        <li><code>create_application()</code> — builds FastAPI app, includes routers, configures CORS, mounts static files.</li>
+        <li><code>lifespan()</code> — async context manager; initializes DB engine, configures Logfire and Langfuse from settings, shuts down connections and flushes telemetry.</li>
+      </ul>
+      <p><strong>Error handling:</strong> Observability initialization failures are caught and logged; application starts without telemetry if credentials missing.</p>
+    </div>
+
+    <div class="card">
+      <h3>D.2 Backend — Routers and Services</h3>
+      <table>
+        <tr><th>Router</th><th>Prefix</th><th>Service</th><th>Responsibility</th></tr>
+        <tr><td>auth</td><td>/auth</td><td>AuthService</td><td>Register, login, logout, change-password, me</td></tr>
+        <tr><td>organizations</td><td>/organizations</td><td>OrganizationService</td><td>Create, get, update, delete organization; members; invitations</td></tr>
+        <tr><td>workspaces</td><td>/workspaces</td><td>OrganizationService</td><td>Create, list, get, update workspaces</td></tr>
+        <tr><td>employees</td><td>/employees</td><td>OrganizationService</td><td>Create employee, list members, update role/status, remove, transfer admin</td></tr>
+        <tr><td>memories</td><td>/memories</td><td>MemoryService</td><td>Create, list, search, get, update, supersede, delete memory</td></tr>
+        <tr><td>tasks</td><td>/tasks</td><td>WorkService</td><td>Create, list, get, update, archive task</td></tr>
+        <tr><td>commitments</td><td>/commitments</td><td>WorkService</td><td>Create, list, get, update, archive, link/unlink tasks</td></tr>
+        <tr><td>conversations</td><td>/conversations</td><td>ConversationService</td><td>Submit message, get response, conversation history</td></tr>
+        <tr><td>audit</td><td>/audit</td><td>AuditService</td><td>List audit events</td></tr>
+        <tr><td>integrations</td><td>/integrations/google</td><td>IntegrationService</td><td>Connect, disconnect, status, callback</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>D.3 Backend — SQLAlchemy Models</h3>
+      <table>
+        <tr><th>Model</th><th>Table</th><th>Key Fields</th><th>Relationships</th></tr>
+        <tr><td>User</td><td>users</td><td>id, email, password_hash, display_name, token_version, must_change_password, status, deleted_at</td><td>OrganizationMembership (1:N), WorkspaceMembership (1:N)</td></tr>
+        <tr><td>Organization</td><td>organizations</td><td>id, name, slug, timezone, status, deleted_at</td><td>OrganizationMembership (1:N), Workspace (1:N), MemoryRecord (1:N)</td></tr>
+        <tr><td>OrganizationMembership</td><td>organization_memberships</td><td>id, organization_id, user_id, role, status, can_create_workspaces, position, deleted_at</td><td>User (N:1), Organization (N:1)</td></tr>
+        <tr><td>Workspace</td><td>workspaces</td><td>id, organization_id, workspace_type, name, timezone, status, created_by, deleted_at</td><td>Organization (N:1), WorkspaceMembership (1:N)</td></tr>
+        <tr><td>WorkspaceMembership</td><td>workspace_memberships</td><td>id, organization_id, workspace_id, user_id, role, status, assigned_by, deleted_at</td><td>User (N:1), Workspace (N:1), Organization (N:1)</td></tr>
+        <tr><td>MemoryRecord</td><td>memory_records</td><td>id, organization_id, workspace_id, owner_user_id, created_by, scope, memory_type, content, content_hash, summary, fact_key, status, version_number, valid_from, valid_until, supersedes_id, deleted_at</td><td>Organization (N:1), MemoryVersion (1:N)</td></tr>
+        <tr><td>MemoryVersion</td><td>memory_versions</td><td>id, memory_record_id, version_number, content_snapshot, summary_snapshot, change_type, change_reason, changed_by</td><td>MemoryRecord (N:1)</td></tr>
+        <tr><td>Task</td><td>tasks</td><td>id, workspace_id, owner_id, assigned_to, title, content, status, priority, due_at, scheduled_at, completed_at, commitment_id, version_number, deleted_at</td><td>Workspace (N:1), Commitment (1:N)</td></tr>
+        <tr><td>Commitment</td><td>commitments</td><td>id, workspace_id, owner_id, committed_to, title, content, status, priority, due_at, fulfilled_at, version_number, deleted_at</td><td>Workspace (N:1)</td></tr>
+        <tr><td>Conversation</td><td>conversations</td><td>id, organization_id, workspace_id, created_by, title, status, deleted_at</td><td>Message (1:N)</td></tr>
+        <tr><td>Message</td><td>messages</td><td>id, conversation_id, organization_id, sender_type, sender_id, content, status, deleted_at</td><td>Conversation (N:1)</td></tr>
+        <tr><td>OrganizationInvitation</td><td>organization_invitations</td><td>id, organization_id, invited_email, invited_user_id, token_hash, status, expires_at, invited_by_user_id, accepted_at</td><td>Organization (N:1)</td></tr>
+        <tr><td>AuditEvent</td><td>audit_events</td><td>id, organization_id, actor_user_id, event_type, target_type, target_id, details, created_at</td><td>Organization (N:1)</td></tr>
+        <tr><td>LLMUsageRecord</td><td>llm_usage_records</td><td>id, request_id, provider, model, task_type, organization_id, workspace_id, input_tokens, output_tokens, total_tokens, latency_ms, status, created_at</td><td>Organization (N:1)</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>D.4 Backend — LLM Gateway</h3>
+      <p><strong>Responsibility:</strong> LLM provider abstraction, routing, retry, timeout, circuit breaker, usage tracking.</p>
+      <p><strong>Important files:</strong> app/llm/litellm_gateway.py, app/llm/gateway.py, app/llm/provider.py, app/llm/routing.py, app/llm/types.py</p>
+      <p><strong>Main functions:</strong></p>
+      <ul>
+        <li><code>complete()</code> — sends LLM request with retry, fallback, circuit breaker; records usage; traces to Langfuse.</li>
+        <li><code>stream()</code> — streaming completion with content length limits; traces to Langfuse.</li>
+        <li><code>_record_usage()</code> — persists usage record via optional callback; maintains in-memory ring buffer (200 records).</li>
+      </ul>
+      <p><strong>Circuit breaker:</strong> Per-provider, failure_threshold=5, recovery_seconds=30, half-open probe pattern.</p>
+      <p><strong>Observability:</strong> Every generation recorded in Langfuse with trace_id, request_id, model, tokens, latency, cost, status, retries, fallback_used.</p>
+    </div>
+
+    <div class="card">
+      <h3>D.5 Backend — LangGraph Workflows</h3>
+      <p><strong>Responsibility:</strong> Stateful conversation extraction workflow with checkpointing.</p>
+      <p><strong>Important files:</strong> app/llm/langgraph_workflows.py</p>
+      <p><strong>Main functions:</strong></p>
+      <ul>
+        <li><code>run()</code> — starts new or resumes existing workflow thread; per-thread lock; LangGraph callback handler for tracing.</li>
+        <li><code>resume()</code> — continues paused workflow from checkpoint.</li>
+      </ul>
+      <p><strong>State:</strong> ExtractionWorkflowState — conversation_history, workspace_id, user_id, organization_id, thread_id, status.</p>
+      <p><strong>Checkpointing:</strong> PostgreSQL checkpointer persists workflow state across runs.</p>
+    </div>
+
+    <div class="card">
+      <h3>D.6 Backend — Memory Service</h3>
+      <p><strong>Responsibility:</strong> Memory CRUD, versioning, supersession, exclusion, lexical search, access control.</p>
+      <p><strong>Important files:</strong> app/memory/service.py, app/memory/types.py, app/schemas/memory.py</p>
+      <p><strong>Main functions:</strong></p>
+      <ul>
+        <li><code>create()</code> — creates memory record with content fingerprint, source tracking, version snapshot, audit event.</li>
+        <li><code>list_memories()</code> — paginated listing with filters (type, scope, status); visibility enforced by MemoryAccess.</li>
+        <li><code>search()</code> — PostgreSQL lexical search with tsvector/tsquery and term coverage ranking.</li>
+        <li><code>detail()</code> — returns memory record with version history.</li>
+        <li><code>update()</code> — corrects content/summary/validity with version increment and stale-version check.</li>
+        <li><code>supersede()</code> — marks current as superseded, creates replacement record linked via supersedes_id.</li>
+        <li><code>delete()</code> — deletes memory record and associated versions in same transaction.</li>
+      </ul>
+      <p><strong>Access control:</strong> MemoryAccess class — organization/workspace/private scopes; workspace memory Admin-write only; private memory owner-only.</p>
+    </div>
+
+    <div class="card">
+      <h3>D.7 Backend — Work Service (Tasks &amp; Commitments)</h3>
+      <p><strong>Responsibility:</strong> Task and commitment lifecycle, linking, archiving, versioned updates.</p>
+      <p><strong>Important files:</strong> app/domains/work.py, app/services/work.py, app/api/routes/work.py</p>
+      <p><strong>Key business rules:</strong></p>
+      <ul>
+        <li>Completing a task does NOT fulfill a commitment — fulfillment is a separate explicit action.</li>
+        <li>Tasks can be linked to commitments (many-to-one).</li>
+        <li>Archiving is soft-delete with expected_version for optimistic concurrency.</li>
+        <li>Work is scoped to the assigned workspace; no cross-workspace moves.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>D.8 Frontend — Application Entry Points</h3>
+      <p><strong>Important files:</strong> src/main.tsx, src/App.tsx</p>
+      <ul>
+        <li><code>main.tsx</code> — React root, CSS injection, provider setup.</li>
+        <li><code>App.tsx</code> — routing configuration, ProtectedRoute wrapper, AppHeader with role-based navigation, page rendering.</li>
+      </ul>
+      <p><strong>Routes:</strong></p>
+      <table>
+        <tr><th>Route</th><th>Access</th><th>Page</th></tr>
+        <tr><td>/</td><td>Public</td><td>Landing page</td></tr>
+        <tr><td>/login</td><td>Public</td><td>Signin page</td></tr>
+        <tr><td>/register</td><td>Public</td><td>Signup page</td></tr>
+        <tr><td>/onboarding</td><td>Admin only</td><td>Organization creation</td></tr>
+        <tr><td>/change-password</td><td>Authenticated</td><td>Password change (mandatory for new employees)</td></tr>
+        <tr><td>/admin/*</td><td>Admin only</td><td>Admin Portal sections</td></tr>
+        <tr><td>/employee</td><td>Employee only</td><td>My workspace</td></tr>
+        <tr><td>/daily</td><td>Employee only</td><td>Daily Cockpit</td></tr>
+        <tr><td>/assistant</td><td>Employee only</td><td>General Assistant</td></tr>
+        <tr><td>/memory</td><td>Authenticated</td><td>Memory management</td></tr>
+        <tr><td>/work</td><td>Employee only</td><td>Tasks and commitments</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>D.9 Frontend — Components</h3>
+      <ul>
+        <li><strong>BrandMark</strong> — ActFlow logo mark (shared component).</li>
+        <li><strong>NavIcon</strong> — Navigation icons for header/sidebar (shared component).</li>
+        <li><strong>WorkspaceCreateForm</strong> — Admin workspace creation form.</li>
+        <li><strong>EmployeeCreateForm</strong> — Admin employee creation form.</li>
+        <li><strong>WorkList</strong> — Task/commitment list with counts and actions.</li>
+        <li><strong>WorkDetail</strong> — Task/commitment detail with status controls and provenance.</li>
+        <li><strong>WorkForm</strong> — Task/commitment creation form.</li>
+        <li><strong>WorkLinks</strong> — Task-commitment linking interface.</li>
+        <li><strong>MemoryForm</strong> — Memory creation form with scope, type, validity.</li>
+        <li><strong>MemoryDetail</strong> — Memory inspection with version history and controls.</li>
+        <li><strong>ExtractionReview</strong> — AI extraction workflow review.</li>
+        <li><strong>AuthPageLayout, PasswordField</strong> — Auth page layout and password input component.</li>
+        <li><strong>ProtectedRoute</strong> — Route guard for authenticated/role-restricted access.</li>
+        <li><strong>ErrorBoundary</strong> — React error boundary for graceful failure handling.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>D.10 Frontend — Context Providers &amp; State</h3>
+      <ul>
+        <li><strong>AuthContext:</strong> Authentication state (user, token, loading, login, logout, changePassword, register).</li>
+        <li><strong>OrgContext:</strong> Organization state (currentOrg, currentWorkspace, organizations, workspaces, access, loading, selectOrganization, selectManagedWorkspace, refreshAccess).</li>
+        <li><strong>State synchronization:</strong> Context keys include user ID, session ID, org ID, org status, workspace ID, workspace status to force re-render on context changes.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>D.11 Frontend — API Clients</h3>
+      <ul>
+        <li><strong>api.ts:</strong> Base API client with typed fetch, error handling (ApiRequestError), request/response interception.</li>
+        <li><strong>orgClient.ts:</strong> Organization-specific client (organization access, members, workspaces, employees, invitations, audit).</li>
+        <li><strong>dailyClient.ts:</strong> Daily Cockpit client (initialize day, get cockpit data).</li>
+        <li><strong>integrationClient.ts:</strong> Google integration client (status, authorize, disconnect).</li>
+        <li><strong>memoryClient.ts:</strong> Memory client (list, create, search, detail, update, supersede, delete).</li>
+        <li><strong>workClient.ts:</strong> Work client (tasks and commitments CRUD, linking).</li>
+        <li><strong>oauthSession.ts:</strong> OAuth session management (redirectToGoogle, storeGoogleAuthorization).</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>D.12 Database LLD — Model Details</h3>
+      <table>
+        <tr><th>Table</th><th>Primary Key</th><th>Foreign Keys</th><th>Unique Constraints</th><th>Tenant Isolation</th></tr>
+        <tr><td>users</td><td>id (UUID)</td><td>None</td><td>email (unique)</td><td>Via memberships</td></tr>
+        <tr><td>organizations</td><td>id (UUID)</td><td>None</td><td>slug (unique)</td><td>Root tenant</td></tr>
+        <tr><td>organization_memberships</td><td>id (UUID)</td><td>organization_id, user_id</td><td>One active admin per org (deferred)</td><td>organization_id</td></tr>
+        <tr><td>workspaces</td><td>id (UUID)</td><td>organization_id</td><td>None</td><td>organization_id</td></tr>
+        <tr><td>workspace_memberships</td><td>id (UUID)</td><td>organization_id, workspace_id, user_id</td><td>None</td><td>organization_id</td></tr>
+        <tr><td>memory_records</td><td>id (UUID)</td><td>organization_id, workspace_id, owner_user_id, supersedes_id</td><td>None</td><td>organization_id</td></tr>
+        <tr><td>memory_versions</td><td>id (UUID)</td><td>memory_record_id</td><td>None</td><td>Via memory_record</td></tr>
+        <tr><td>tasks</td><td>id (UUID)</td><td>workspace_id, owner_id, assigned_to, commitment_id</td><td>None</td><td>Via workspace</td></tr>
+        <tr><td>commitments</td><td>id (UUID)</td><td>workspace_id, owner_id</td><td>None</td><td>Via workspace</td></tr>
+        <tr><td>organization_invitations</td><td>id (UUID)</td><td>organization_id, invited_user_id, invited_by_user_id</td><td>None</td><td>organization_id</td></tr>
+        <tr><td>audit_events</td><td>id (UUID)</td><td>organization_id, actor_user_id</td><td>None</td><td>organization_id</td></tr>
+      </table>
+    </div>
+
+    <!-- PART E -->
+    <section class="anchor" id="part-e"></section>
+    <h2>Part E — API &amp; Data Flow Reference</h2>
+
+    <div class="card">
+      <h3>E.1 Authentication Endpoints</h3>
+      <table>
+        <tr><th>Method</th><th>Route</th><th>Purpose</th><th>Auth</th><th>Request</th><th>Response</th></tr>
+        <tr><td><span class="method-post">POST</span></td><td>/auth/register</td><td>Register new user</td><td>None</td><td>email, password, display_name</td><td>access_token</td></tr>
+        <tr><td><span class="method-post">POST</span></td><td>/auth/login</td><td>Authenticate user</td><td>None</td><td>email, password</td><td>access_token, must_change_password</td></tr>
+        <tr><td><span class="method-post">POST</span></td><td>/auth/logout</td><td>Revoke tokens</td><td>JWT</td><td>None</td><td>204 No Content</td></tr>
+        <tr><td><span class="method-post">POST</span></td><td>/auth/change-password</td><td>Change password</td><td>JWT</td><td>current_password, new_password</td><td>200 OK</td></tr>
+        <tr><td><span class="method-get">GET</span></td><td>/auth/me</td><td>Get current user</td><td>JWT</td><td>None</td><td>id, email, display_name</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>E.2 Organization Endpoints</h3>
+      <table>
+        <tr><th>Method</th><th>Route</th><th>Purpose</th><th>Auth</th></tr>
+        <tr><td><span class="method-post">POST</span></td><td>/organizations</td><td>Create organization</td><td>JWT (admin identity)</td></tr>
+        <tr><td><span class="method-get">GET</span></td><td>/organizations</td><td>List user's organizations</td><td>JWT</td></tr>
+        <tr><td><span class="method-get">GET</span></td><td>/organizations/{id}</td><td>Get organization details</td><td>JWT (member of org)</td></tr>
+        <tr><td><span class="method-patch">PATCH</span></td><td>/organizations/{id}</td><td>Update organization</td><td>JWT (admin)</td></tr>
+        <tr><td><span class="method-delete">DELETE</span></td><td>/organizations/{id}</td><td>Soft-delete organization</td><td>JWT (admin)</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>E.3 Employee &amp; Membership Endpoints</h3>
+      <table>
+        <tr><th>Method</th><th>Route</th><th>Purpose</th><th>Auth</th></tr>
+        <tr><td><span class="method-post">POST</span></td><td>/employees</td><td>Create employee (user + membership + workspace assignment)</td><td>JWT (admin)</td></tr>
+        <tr><td><span class="method-get">GET</span></td><td>/employees</td><td>List organization members</td><td>JWT (admin)</td></tr>
+        <tr><td><span class="method-patch">PATCH</span></td><td>/employees/{user_id}</td><td>Update member role/status/permissions</td><td>JWT (admin)</td></tr>
+        <tr><td><span class="method-delete">DELETE</span></td><td>/employees/{user_id}</td><td>Remove member from organization</td><td>JWT (admin)</td></tr>
+        <tr><td><span class="method-post">POST</span></td><td>/admin/transfer</td><td>Transfer admin authority</td><td>JWT (admin)</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>E.4 Workspace Endpoints</h3>
+      <table>
+        <tr><th>Method</th><th>Route</th><th>Purpose</th><th>Auth</th></tr>
+        <tr><td><span class="method-post">POST</span></td><td>/workspaces</td><td>Create workspace</td><td>JWT (admin or can_create_workspaces)</td></tr>
+        <tr><td><span class="method-get">GET</span></td><td>/workspaces</td><td>List workspaces (all for admin, assigned for member)</td><td>JWT</td></tr>
+        <tr><td><span class="method-get">GET</span></td><td>/workspaces/{id}</td><td>Get workspace details</td><td>JWT (authorized)</td></tr>
+        <tr><td><span class="method-patch">PATCH</span></td><td>/workspaces/{id}</td><td>Update workspace name/status/timezone</td><td>JWT (admin)</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>E.5 Memory Endpoints</h3>
+      <table>
+        <tr><th>Method</th><th>Route</th><th>Purpose</th><th>Auth</th></tr>
+        <tr><td><span class="method-post">POST</span></td><td>/memories</td><td>Create memory record</td><td>JWT</td></tr>
+        <tr><td><span class="method-get">GET</span></td><td>/memories</td><td>List memory records with filters</td><td>JWT</td></tr>
+        <tr><td><span class="method-post">POST</span></td><td>/memories/search</td><td>Lexical search memories</td><td>JWT</td></tr>
+        <tr><td><span class="method-get">GET</span></td><td>/memories/{id}</td><td>Get memory detail with versions</td><td>JWT</td></tr>
+        <tr><td><span class="method-patch">PATCH</span></td><td>/memories/{id}</td><td>Update memory (correct/supersede/exclude)</td><td>JWT</td></tr>
+        <tr><td><span class="method-post">POST</span></td><td>/memories/{id}/supersede</td><td>Supersede memory with replacement</td><td>JWT</td></tr>
+        <tr><td><span class="method-delete">DELETE</span></td><td>/memories/{id}</td><td>Delete memory record</td><td>JWT</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>E.6 Tasks &amp; Commitments Endpoints</h3>
+      <table>
+        <tr><th>Method</th><th>Route</th><th>Purpose</th><th>Auth</th></tr>
+        <tr><td><span class="method-post">POST</span></td><td>/tasks</td><td>Create task</td><td>JWT</td></tr>
+        <tr><td><span class="method-get">GET</span></td><td>/tasks</td><td>List tasks with filters</td><td>JWT</td></tr>
+        <tr><td><span class="method-get">GET</span></td><td>/tasks/{id}</td><td>Get task details</td><td>JWT</td></tr>
+        <tr><td><span class="method-patch">PATCH</span></td><td>/tasks/{id}</td><td>Update task</td><td>JWT</td></tr>
+        <tr><td><span class="method-delete">DELETE</span></td><td>/tasks/{id}</td><td>Archive task</td><td>JWT</td></tr>
+        <tr><td><span class="method-post">POST</span></td><td>/commitments</td><td>Create commitment</td><td>JWT</td></tr>
+        <tr><td><span class="method-get">GET</span></td><td>/commitments</td><td>List commitments with filters</td><td>JWT</td></tr>
+        <tr><td><span class="method-get">GET</span></td><td>/commitments/{id}</td><td>Get commitment details</td><td>JWT</td></tr>
+        <tr><td><span class="method-patch">PATCH</span></td><td>/commitments/{id}</td><td>Update commitment</td><td>JWT</td></tr>
+        <tr><td><span class="method-delete">DELETE</span></td><td>/commitments/{id}</td><td>Archive commitment</td><td>JWT</td></tr>
+        <tr><td><span class="method-post">POST</span></td><td>/commitments/{id}/tasks</td><td>Link task to commitment</td><td>JWT</td></tr>
+        <tr><td><span class="method-delete">DELETE</span></td><td>/commitments/{id}/tasks/{task_id}</td><td>Unlink task from commitment</td><td>JWT</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>E.7 Daily Cockpit &amp; Conversation Endpoints</h3>
+      <table>
+        <tr><th>Method</th><th>Route</th><th>Purpose</th><th>Auth</th></tr>
+        <tr><td><span class="method-post">POST</span></td><td>/daily/initialize</td><td>Initialize operational day</td><td>JWT</td></tr>
+        <tr><td><span class="method-get">GET</span></td><td>/daily/cockpit</td><td>Get Daily Cockpit data</td><td>JWT</td></tr>
+        <tr><td><span class="method-post">POST</span></td><td>/conversations/submit</td><td>Submit user message, get AI response</td><td>JWT</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>E.8 Integration Endpoints</h3>
+      <table>
+        <tr><th>Method</th><th>Route</th><th>Purpose</th><th>Auth</th></tr>
+        <tr><td><span class="method-get">GET</span></td><td>/integrations/google/status</td><td>Get Google connection status</td><td>JWT</td></tr>
+        <tr><td><span class="method-post">POST</span></td><td>/integrations/google/authorize</td><td>Start OAuth authorization</td><td>JWT</td></tr>
+        <tr><td><span class="method-post">POST</span></td><td>/integrations/google/disconnect</td><td>Disconnect Google account</td><td>JWT</td></tr>
+        <tr><td><span class="method-get">GET</span></td><td>/integrations/google/callback</td><td>OAuth callback handler</td><td>None (redirect)</td></tr>
+      </table>
+    </div>
+
+    <div class="diagram">
+      <h3>E.9 Data Flow: Admin Creates Employee</h3>
+      <div class="mermaid">
+sequenceDiagram
+    participant Admin as Admin (Frontend)
+    participant API as FastAPI API
+    participant OS as Organization Service
+    participant DB as PostgreSQL
+    Admin->>API: POST /employees (email, password, workspace_id, JWT)
+    API->>OS: create_employee()
+    OS->>DB: Validate admin authorization
+    OS->>DB: Check email not registered
+    OS->>DB: Validate workspace in organization
+    OS->>DB: Insert User (must_change_password=true)
+    OS->>DB: Insert OrganizationMembership (member)
+    OS->>DB: Insert WorkspaceMembership
+    OS->>DB: Record audit event (employee.created)
+    OS-->>API: User, Membership, WorkspaceMembership
+    API-->>Admin: 201 Created
+      </div>
+    </div>
+
+    <div class="diagram">
+      <h3>E.10 Data Flow: Employee Sends Message to Assistant</h3>
+      <div class="mermaid">
+sequenceDiagram
+    participant Emp as Employee (Frontend)
+    participant API as FastAPI API
+    participant CS as Conversation Service
+    participant GW as LLM Gateway
+    participant LF as Langfuse
+    participant L as LLM Provider
+    participant DB as PostgreSQL
+    Emp->>API: POST /conversations/submit (message, JWT)
+    API->>CS: Save user message
+    CS->>DB: Insert Message
+    API->>GW: LLMRequest (trace_id, correlation_id)
+    GW->>LF: record_llm_generation (start)
+    GW->>L: completion request
+    L-->>GW: response + usage
+    GW->>LF: record_llm_generation (success, tokens, cost)
+    GW-->>API: LLMResponse
+    API->>DB: Save AI message
+    API-->>Emp: AI response + conversation ID
+      </div>
+    </div>
+
+    <div class="diagram">
+      <h3>E.11 Data Flow: LLM Generation with Langfuse Tracing</h3>
+      <div class="mermaid">
+sequenceDiagram
+    participant Caller as Workflow / Conversation
+    participant GW as LiteLLM Gateway
+    participant LF as Langfuse SDK
+    participant L as LLM Provider
+    Caller->>GW: complete(request)
+    GW->>LF: create_trace_id() / use existing
+    GW->>L: acompletion()
+    L-->>GW: response + usage + cost
+    GW->>LF: record_llm_generation(trace_id, request_id, model, tokens, latency, cost, status)
+    GW-->>Caller: LLMResponse
+      </div>
+    </div>
+
+    <!-- PART F -->
+    <section class="anchor" id="part-f"></section>
+    <h2>Part F — Security, Reliability &amp; Observability</h2>
+
+    <div class="card">
+      <h3>F.1 Authentication &amp; Session Lifecycle</h3>
+      <ul>
+        <li>Registration creates user with bcrypt-hashed password and token_version=0.</li>
+        <li>Login validates credentials, issues JWT with token_version, returns must_change_password flag.</li>
+        <li>JWT contains sub (user ID), iat, exp, token_version claims; HS256 signed.</li>
+        <li>Password change increments token_version, invalidating all existing tokens.</li>
+        <li>Logout revokes access tokens by incrementing token_version.</li>
+        <li>Rate limiting: 5 register / 10 login attempts per 60s window per client+email.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>F.2 Password Handling</h3>
+      <ul>
+        <li>Hashing: bcrypt with gensalt; 1-72 UTF-8 byte password length.</li>
+        <li>Verification: constant-time bcrypt.checkpw; dummy hash used for timing attack mitigation on missing users.</li>
+        <li>Mandatory change: Employees created with must_change_password=true; redirected to /change-password before workspace access.</li>
+        <li>Minimum 12 characters for employee password change.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>F.3 Authorization Boundaries</h3>
+      <ul>
+        <li>Exactly one active Admin per organization (enforced at database level with deferred constraint).</li>
+        <li>Admin cannot be an employee; Employee cannot be an Admin.</li>
+        <li>All data queries filtered by organization_id; no cross-organization access.</li>
+        <li>Employees access only their assigned workspace; Admins access all organization workspaces.</li>
+        <li>Workspace memory write is Admin-only; Employee private memory is owner-only.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>F.4 Tenant Isolation</h3>
+      <ul>
+        <li>organization_id foreign key on all tenant-scoped tables.</li>
+        <li>All service-layer queries filter by organization_id AND user authorization.</li>
+        <li>Workspace access validated against organization membership and workspace assignment.</li>
+        <li>Memory visibility enforced by MemoryAccess class with scope-based filtering.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>F.5 Data Privacy</h3>
+      <ul>
+        <li>No passwords or tokens recorded in telemetry.</li>
+        <li>Logfire safe_attributes() allowlist: only metadata (method, route, status_code, duration, exception type).</li>
+        <li>String values truncated at 256 characters; non-allowlisted keys dropped.</li>
+        <li>SQLAlchemy engine uses hide_parameters=True — no SQL parameters in traces.</li>
+        <li>Raw email content and conversation payloads not sent to observability platforms by default.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>F.6 Memory Access Controls</h3>
+      <ul>
+        <li>Organization scope: shared, creator-authorized edit.</li>
+        <li>Workspace scope: Admin-write, member-read in assigned workspace.</li>
+        <li>Private scope: owner-only (employee private).</li>
+        <li>Admin-private scope: Admin-only (admin private).</li>
+        <li>Superseded/excluded memories remain inspectable but not current.</li>
+        <li>Version history with change_type and change_reason for every modification.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>F.7 API Security</h3>
+      <ul>
+        <li>All mutating endpoints require JWT authentication.</li>
+        <li>Role-based authorization on every service method.</li>
+        <li>Optimistic concurrency via expected_version on archive/update/delete operations.</li>
+        <li>Database-level constraints for critical business rules (one admin per org).</li>
+        <li>Audit events recorded for all state-changing operations.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>F.8 AI Guardrails</h3>
+      <ul>
+        <li>Content length limits: 64,000 characters max for LLM responses and streams.</li>
+        <li>Structured output validated against JSON schema via jsonschema.</li>
+        <li>Invalid responses raise InvalidResponseError (never returned to user).</li>
+        <li>Provider errors normalized to public error messages (no internal details leaked).</li>
+        <li>Empty stream content raises InvalidResponseError.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>F.9 Approval Requirements</h3>
+      <ul>
+        <li>Employee creation requires Admin action with temporary password.</li>
+        <li>Memory changes require explicit user confirmation (no auto-save).</li>
+        <li>Task/commitment archiving requires expected_version (optimistic concurrency).</li>
+        <li>Organization deletion requires Admin and cascades to all memberships/invitations.</li>
+        <li>Admin transfer requires separate non-employee identity.</li>
+      </ul>
+      <p class="muted"><strong>Note:</strong> Email send approvals and calendar change approvals are NOT implemented (marked as unavailable in Daily Cockpit).</p>
+    </div>
+
+    <div class="card">
+      <h3>F.10 Failure Handling</h3>
+      <ul>
+        <li>Database failures: SQLAlchemyError caught, rolled back, 503 returned.</li>
+        <li>LLM provider failures: Circuit breaker opens after 5 failures; fallback to next provider; TimeoutError on deadline.</li>
+        <li>Observability failures: Caught and logged; never break business execution.</li>
+        <li>Stream cleanup: aclose with 5-second timeout; failures logged as warnings.</li>
+        <li>Usage persistence: 2-second timeout; failures logged, not propagated.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>F.11 Logging &amp; Tracing</h3>
+      <ul>
+        <li><strong>Structured logging:</strong> structlog with JSON output.</li>
+        <li><strong>Langfuse:</strong> AI/LLM observability — generations, tokens, cost, latency, workflow traces.</li>
+        <li><strong>Logfire:</strong> Backend observability — HTTP requests, SQL queries, external HTTP, exceptions, background jobs.</li>
+        <li><strong>Correlation:</strong> trace_id and request_id propagated from FastAPI request through LLM gateway to Langfuse; same request_id in Logfire HTTP traces.</li>
+        <li><strong>Graceful degradation:</strong> Both observability systems no-op when credentials missing.</li>
+      </ul>
+    </div>
+
+    <!-- PART G -->
+    <section class="anchor" id="part-g"></section>
+    <h2>Part G — Architecture Decisions &amp; Gaps</h2>
+
+    <div class="card">
+      <h3>G.1 Implemented Features</h3>
+      <ul>
+        <li>Multi-tenant organization model with workspaces and memberships.</li>
+        <li>JWT authentication with bcrypt, token versioning, rate limiting.</li>
+        <li>Admin Portal (dashboard, workspaces, employees, organization, memory, settings, audit).</li>
+        <li>Employee experience (workspace, Daily Cockpit, Assistant, memory, work, password change).</li>
+        <li>Memory service with scopes, versioning, supersession, exclusion, lexical search.</li>
+        <li>Tasks and commitments with linking and versioned updates.</li>
+        <li>Google OAuth integration (Gmail/Calendar read-only in Daily Cockpit).</li>
+        <li>LiteLLM LLM gateway with circuit breakers, retry, fallback, token tracking.</li>
+        <li>LangGraph extraction workflows with PostgreSQL checkpointer.</li>
+        <li>Langfuse AI observability and Logfire backend observability.</li>
+        <li>Audit event recording for all state changes.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>G.2 Partially Implemented</h3>
+      <table>
+        <tr><th>Feature</th><th>Status</th><th>Notes</th></tr>
+        <tr><td>Background jobs (arq)</td><td><span class="badge badge-partial">Partial</span></td><td>Code exists but not connected to running Redis</td></tr>
+        <tr><td>Redis caching</td><td><span class="badge badge-partial">Partial</span></td><td>Referenced in config but not wired</td></tr>
+        <tr><td>Google Calendar write</td><td><span class="badge badge-partial">Partial</span></td><td>Read-only in Daily Cockpit; no changes/approvals</td></tr>
+        <tr><td>Gmail send</td><td><span class="badge badge-partial">Partial</span></td><td>Read-only in Daily Cockpit; no priority classification</td></tr>
+        <tr><td>Daily conversations</td><td><span class="badge badge-partial">Partial</span></td><td>Referenced as unavailable section in Daily Cockpit</td></tr>
+        <tr><td>Morning briefings</td><td><span class="badge badge-partial">Partial</span></td><td>Referenced as unavailable section</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>G.3 Planned / Not Found in Repository</h3>
+      <table>
+        <tr><th>Feature</th><th>Status</th><th>Notes</th></tr>
+        <tr><td>Redis instance</td><td><span class="badge badge-notfound">Not Found</span></td><td>No Redis connection in application</td></tr>
+        <tr><td>Background job execution</td><td><span class="badge badge-notfound">Not Found</span></td><td>arq code present but no worker running</td></tr>
+        <tr><td>Email send approval workflow</td><td><span class="badge badge-notfound">Not Found</span></td><td>Marked as unavailable in Daily Cockpit</td></tr>
+        <tr><td>Calendar change approval workflow</td><td><span class="badge badge-notfound">Not Found</span></td><td>Marked as unavailable in Daily Cockpit</td></tr>
+        <tr><td>Admin conversational assistance API</td><td><span class="badge badge-notfound">Not Found</span></td><td>Memory page notes "no API yet"</td></tr>
+        <tr><td>Semantic (vector) memory search</td><td><span class="badge badge-notfound">Not Found</span></td><td>Lexical search only (pgvector installed but unused for search)</td></tr>
+        <tr><td>API rate limiting (beyond auth)</td><td><span class="badge badge-notfound">Not Found</span></td><td>Only auth rate limiter implemented</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>G.4 Known Technical Limitations</h3>
+      <ul>
+        <li>AuthRateLimiter is per-process — multi-worker deployments need shared edge/Redis rate limiting.</li>
+        <li>LLM usage records kept in memory ring buffer (200 max) — persistence depends on optional callback.</li>
+        <li>No Redis means no distributed caching, session store, or background job queue.</li>
+        <li>pgvector extension installed but not used for memory search (lexical only).</li>
+        <li>Google integration is read-only — no write actions or approval workflows.</li>
+        <li>LangGraph checkpointer requires PostgreSQL; no alternative checkpointer configured.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>G.5 Risks &amp; Potential Improvements</h3>
+      <ul>
+        <li><strong>Redis dependency:</strong> Background jobs cannot execute without Redis infrastructure.</li>
+        <li><strong>Single-process rate limiting:</strong> Does not scale to multi-worker deployments.</li>
+        <li><strong>Memory search:</strong> Lexical only; semantic search would improve recall.</li>
+        <li><strong>Integration write actions:</strong> Gmail send and Calendar changes require approval workflow before implementation.</li>
+        <li><strong>Observability dashboards:</strong> Langfuse and Logfire require external accounts and credentials for production use.</li>
+      </ul>
+    </div>
+  </main>
+
+  <footer>
+    ActFlow — Complete System Architecture · Version 1.0 · Generated 2026-11-11 · Based on implemented repository at C:\Actflow
+  </footer>
+
+  <button class="back-to-top" id="backToTop" title="Back to top">↑</button>
+
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <script>
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+    document.getElementById('backToTop').addEventListener('click', () => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    window.addEventListener('scroll', () => {
+      const btn = document.getElementById('backToTop');
+      if (window.scrollY > 300) btn.classList.add('visible');
+      else btn.classList.remove('visible');
+    });
+  </script>
+  </div>
+</body>
+</html>

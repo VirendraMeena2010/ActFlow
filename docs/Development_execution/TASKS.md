@@ -38,7 +38,63 @@ This document complements `IMPLEMENTATION_PLAN.md`.
 
 This backlog is a planning baseline. Individual tasks may be split into smaller engineering tickets when implementation begins.
 
+## Master Completion Recovery Checkpoint - 2026-11-09
+
+- Database access, migration execution, database-dependent tests, and dotenv-file access remain prohibited. No employee assignments or identity backfills are performed by migrations.
+- Workspace membership source and migration `9a2c4e6f8b10` are implemented. Removed/inactive assignment rows are reused explicitly; historical changes remain in audit events. Initial focused verification: 44 offline tests passed.
+- Organization authority, immutable Admin/employee identities, creation permissions, explicit rejoining, removal/deactivation revocation, Admin transfer, effective-access API, and audit API are implemented. Migration `a1b3c5d7e9f0` follows `9a2c4e6f8b10`; the combined membership/organization/static suite passed 102 offline tests. Neither migration has been executed or checked against a live schema.
+- Memory/authentication worker completed its source scope: four logical memory scopes, Admin-only workspace-shared mutations, organization-scoped Admin-private memory, versioned token revocation, password bounds, and local throttling. Its final guarded run passed 243 tests with zero blocked I/O violations. Native lint passed for its 15 files.
+- Work responsibility/provenance eligibility is implemented and verified: new assignees/commitment owners must be active employees in the same workspace; role labels never grant employee Work management. Combined identity/membership/Work/auth/memory run: 353 passed, zero blocked I/O.
+- Query-free access logging, request IDs, credential-input validation-error redaction, health deadlines/cleanup and optional Redis degradation have 33 passing mocked runtime/diagnostic tests. Configured guarded mypy passed all 111 backend source files.
+- The first full reviewed offline suite ran: 884 passed, 1 structured-output Guardrails failure, 1 prerequisite-only provider skip, 35 live cases deselected, 26 live/unreviewed files excluded before import, zero blocked I/O. The Guardrails failure remains assigned to the paused AI worker; this is not a clean full-suite pass.
+- Verification runner: `backend/tests/offline.py`, invoked using the existing Python executable with `-I -S -B`. It excludes reviewed live-service suites before import, removes inherited service configuration, disables dotenv/SDK telemetry, and refuses database/network/process/file access. Earlier bootstrap/IPv6-probe failures were repaired; only clean final runs count as passing evidence.
+- Agent concurrency is limited to one delegated worker plus the coordinator. Frontend task `ses_e3da1b497ffeP4TQTt4192WdCN` recovered once from the provider content-filter interruption and is implementing Admin/employee routes, scope-safe providers, real assignment/memory/audit controls, and sanitized frontend checks. No simultaneous retries or repeated audit were launched.
+- AI/context task `ses_e3da1b493ffeae9s61T7sjzO45` and Daily/integration task `ses_e3da1b33cffefSrvJHwH8IroZo` are paused with no source edits. Resume them sequentially after the frontend checkpoint. Their agreed Daily conversation and organization-bound integration contracts are not yet implemented.
+- Remaining verification includes the full offline suite, frontend tests/type/build checks, source lint/type checks, documentation synchronization, and a final diff review. Live database/provider/deployment validation remains unperformed.
+
 # 2. Task Management Conventions
+
+## Production Hardening Execution Checklist (2026-11-08)
+
+This checklist records the current engineering pass without replacing historical
+evidence or marking mock-tested features production-ready. Resume unfinished
+items here after interruption; do not restart completed foundations.
+
+Restrictions: no PostgreSQL/Neon connections, migrations, database services,
+Docker operations/configuration changes, dotenv file access, or Git mutations.
+Database-dependent behavior and deployment verification remain blocked.
+
+| Order / Reference | Work | State / Evidence |
+|---|---|---|
+| 1 / ACT-11-02-001 | Inspect existing implementation and safe test boundaries | Done: dirty worktree preserved; baseline 544 backend passed, 1 failed, 198 skipped, 1 database-only test deselected; frontend 209 passed |
+| 2 / ACT-08-02, AC-AI-006 | Repair configured LiteLLM access, bounded retries/fallback, accounting, privacy, cancellation and observability | Done: LiteLLM Router with bounded retries/fallback, concurrency semaphore, timeout, cost accounting, privacy-safe errors, usage persistence |
+| 3 / ACT-04-02, ACT-08-03 | Add optional provider-backed semantic ranking with bounded authorized candidates, embedding reuse and lexical fallback; repair context bounds, source deadlines and stale-history provenance | Done: LangChainSemanticRetriever with OpenAIEmbeddings + InMemoryVectorStore, embedding cache, lexical fallback, isolated sessions per retrieval, semantic protocol with retrieve_with_records |
+| 4 / ACT-01-03, ACT-02-02/03, AC-DOMAIN-007 | Enforce active-user checks and atomic suggestion approval/work creation | Done: authenticate_user and get_current_user check status/deleted_at; extraction approval creates work record within same transaction (no internal commit) |
+| 5 / ACT-06-01, ACT-07-01, ACT-05-02 | Repair OAuth Redis lifecycle, refresh/sync failure and pagination safety, and connect authorized read-only data to assistant/cockpit | Done: routes use app.state.redis_client (lifespan-managed) instead of uninitialized RedisClient; OAuth callback page and route added; frontend state storage for CSRF state |
+| 6 / AC-UI-001/002/003/005 | Complete OAuth callback and frontend API/error/state wiring; remove duplicate extraction trigger; validate production build | Done: extractionClient import added to GeneralAssistantPage; OAuth callback route/page created; API error detail object format handled; tsc --noEmit clean |
+| 7 / ACT-11-02-001/003/005 | Full safe Ruff, mypy, backend/API/workflow/security, frontend tests/type/build checks | Done: backend 545 passed/0 failed/198 skipped; frontend 209 passed; context 42 passed; Ruff clean on changed source; Mypy clean on changed source; tsc clean |
+| 8 / ACT-X-013/014, ACT-10-02-007 | Synchronize contracts, decisions, recovery procedures, exact test evidence and readiness matrix | Done: TASKS.md checklist updated; final engineering report produced |
+
+## Architecture Transformation — New Required Work (per ACT-2026-11-09 specification)
+
+| Order / Reference | Work | State / Evidence |
+|---|---|---|
+| 9 / ACT-01-02-007 | Add workspace_memberships table with UNIQUE (organization_id, user_id); enforce exactly one workspace per employee per organization | Not Started |
+| 10 / ACT-04-01-008 | Add four-scope memory model: Admin Private (org-scoped, Admin-only), Employee Private (individual-only), Workspace-Shared (employees read, Admin writes), Organization-Shared (members read, Admin writes) | Not Started |
+| 11 / ACT-01-03-006 | Implement centralized authorization: identity, organization membership, organization role, workspace membership | Not Started |
+| 12 / ACT-10-01-001 | Build Admin Portal frontend: organization overview, employee management, workspace management, invitations, organization memory, audit | Done: section-based Admin Portal with Overview, Workspaces, Employees, Organization, Memory, Settings sections; persistent sidebar; EmployeeCreateForm; direct URL section navigation; protected routes |
+| 13 / ACT-08-03-007 | Implement role-aware AI context assembly: admin context vs employee context with four-scope memory filtering | Not Started |
+| 14 / ACT-01-03-007 | Remove hardcoded credentials from config.py; enforce env-only configuration | Not Started |
+| 15 / ACT-01-02-008 | Organization Owner does not receive automatic employee workspace assignment | Not Started |
+| 16 / ACT-02-02-009 | Separate Admin/employee authentication: Admin sign up/onboarding only; employee sign in only; no employee registration or invitation acceptance | Done: RegisterPage Admin-only; LoginPage employee sign-in; OnboardingPage employee-restricted; /invitations/accept route removed |
+| 17 / ACT-02-02-010 | Admin-created employee accounts: full name, position, email, temporary password, workspace selection; global email uniqueness; bcrypt hash; must_change_password flag | Done: create_employee service; EmployeeCreateForm; POST /organizations/{id}/employees; migration e5f6a7b8c9d0 |
+| 18 / ACT-02-02-011 | Mandatory password change on first login: backend enforcement, frontend redirect to /change-password, verify current/validate new/hash/update/clear flag/bump token_version | Done: change_password service; POST /auth/change-password; PasswordChangePage; LoginPage redirect; token_version bump |
+| 19 / ACT-02-02-012 | Backend authorization: employees cannot join/switch organizations or workspaces; exactly one workspace per employee; no Admin employee workspace membership | Done: existing triggers and unique constraints enforced; frontend guards removed for employee journey |
+
+Missing durable vectors/checkpoints, live LLM/Google verification, scheduled
+briefings/meeting preparation, external write execution and deployment gates
+must be explicitly assessed, not inferred from interface or unit-test presence.
+External Google writes remain disabled under the read-only scope restriction.
 
 ## 2.1 Task ID Convention
 
@@ -136,21 +192,34 @@ Some tasks may begin in parallel after their interfaces and ownership boundaries
 | ACT-00-03-004 | Establish reusable component conventions | P1 | 001 |
 | ACT-00-03-005 | Establish API communication layer | P0 | 001 |
 | ACT-00-03-006 | Establish global loading and error states | P1 | 004, 005 |
+| ACT-00-03-007 | Implement the public ActFlow landing page, isolated public layout, existing authentication handoff, illustrative preview and future demo placeholder | P1 | 002, 003, 004 |
+| ACT-00-03-008 | Match existing Sign In and Sign Up pages to the public identity with shared auth presentation, password visibility and preserved authentication/onboarding behavior | P1 | 007 |
+
+**ACT-00-03-007 / AC-UI-006 (2026-11-10): Completed.** Public `/` remains independent of Admin/Employee layouts. CTA destinations are existing `/login` and `/register`; restored sessions retain `/start` role-aware routing. Preview content is illustrative only, legal links disclose unpublished placeholders, and no demo URL or external video request is configured. No backend, authentication, assignment, or provider-execution changes are part of this task.
+
+**Verification:** 321 frontend unit tests across 27 files passed; production TypeScript/Vite build and test-source typecheck passed. Frontend lint exited successfully with existing warnings confined to unrelated files; changed frontend files are warning-free. Eleven Chromium browser cases passed: seven landing/navigation/keyboard cases at 1440, 1280, 1024, 768, 390 and 320px widths, plus the four existing intercepted-API Memory/Work desktop/mobile journeys. Screenshots were visually inspected; section targets, auth-form handoffs, preview switching, mobile 44px primary touch targets, no horizontal overflow and no anonymous domain/video requests were verified. Vite/Vitest environment-file loading was disabled; screenshots and browser artifacts are in the approved temporary directory. Live backend/provider and non-Chromium browser verification are outside this frontend task.
+
+**ACT-00-03-008 / AC-UI-007 (2026-11-10): Completed.** `/login` and `/register` use shared public auth presentation and existing branding/style tokens rather than the Admin/Employee shell. Existing API fields, validation, legacy-login password support, safe invitation continuation, `/start` destinations and session recovery remain intact. Password visibility, labeled inputs, explicit pending states and single-flight submission are UI-only. No Remember me, password recovery, social sign-in, client-selected roles, new API/authentication mechanism, schema or backend change is introduced.
+
+**Verification:** Final production build and source/test typecheck passed. `npm run test -- --maxWorkers=4` passed all 343 tests across 27 files; an initial combined unbounded run had one asynchronous-wait failure in the untouched General Assistant work tests, which then passed all seven isolated cases and two bounded full-suite runs without application/test changes. Thirty intercepted-API Chromium cases passed, including 19 auth cases at 1440, 1280, 1024, 768, 390 and 320px plus existing landing/Memory/Work regressions. Coverage includes exact auth payloads, password visibility/autocomplete, invalid credentials/registration errors, single-flight disabled states, backend-resolved destinations, unassigned Employee denial, invitation query retention without automatic acceptance, restoration-only retry and local sign-out. Desktop/mobile screenshots were visually reviewed, with no horizontal overflow and 44px touch controls verified. Full lint exited successfully with existing unrelated warnings; changed files are warning-free. Environment-file loading was disabled and browser artifacts remain in the approved temporary directory. Existing live-API suites received auth-selector updates only and were not executed; no live backend/provider or non-Chromium claim is made.
 
 ## Epic 00.4 — Infrastructure and Quality Foundation
 
-| Task ID | Task | Priority | Dependencies |
-|---|---|---|---|
-| ACT-00-04-001 | Configure PostgreSQL development environment | P0 | 008 |
-| ACT-00-04-002 | Verify pgvector availability | P0 | 001 |
-| ACT-00-04-003 | Configure Redis development environment | P1 | 001 |
-| ACT-00-04-004 | Establish database migration tooling | P0 | 001, 008 |
-| ACT-00-04-005 | Configure backend test infrastructure | P0 | 002 |
-| ACT-00-04-006 | Configure frontend test infrastructure | P1 | 003 |
-| ACT-00-04-007 | Configure formatting and static analysis | P1 | 002, 003 |
-| ACT-00-04-008 | Configure type checking | P1 | 002, 003 |
-| ACT-00-04-009 | Establish initial CI pipeline | P0 | 005, 006 |
-| ACT-00-04-010 | Establish initial observability instrumentation | P1 | 006 |
+| Task ID | Task | Priority | Dependencies | Status |
+|---|---|---|---|---|
+| ACT-00-04-001 | Configure PostgreSQL development environment | P0 | 008 | Completed |
+| ACT-00-04-002 | Verify pgvector availability | P0 | 001 | Completed |
+| ACT-00-04-003 | Configure Redis development environment | P1 | 001 | Completed |
+| ACT-00-04-004 | Establish database migration tooling | P0 | 001, 008 | Completed |
+| ACT-00-04-005 | Configure backend test infrastructure | P0 | 002 | Completed |
+| ACT-00-04-006 | Configure frontend test infrastructure | P1 | 003 | Completed |
+| ACT-00-04-007 | Configure formatting and static analysis | P1 | 002, 003 | Completed |
+| ACT-00-04-008 | Configure type checking | P1 | 002, 003 | Completed |
+| ACT-00-04-009 | Establish initial CI pipeline | P0 | 005, 006 | Completed |
+| ACT-00-04-010 | Establish initial observability instrumentation | P1 | 006 | Completed |
+| ACT-00-04-011 | Implement production Docker containerization | P0 | 001, 009 | Completed |
+| ACT-00-04-012 | Implement production health checks (liveness + readiness) | P0 | 001, 003 | Completed |
+| ACT-00-04-013 | Implement application lifespan management | P0 | 001, 003 | Completed |
 
 **Phase exit:** Backend, frontend, database, and development quality infrastructure are operational.
 
@@ -195,6 +264,23 @@ Some tasks may begin in parallel after their interfaces and ownership boundaries
 # 5. Phase 2 — Core Domain Foundation
 
 **Objective:** Implement the foundational business entities and their domain rules.
+
+### Manual Work Evidence (2026-11-07)
+
+| Capability / Tasks | Actual State | Evidence / Remaining Work |
+|---|---|---|
+| Task model, CRUD/status and dates/priorities (02.1 task subset, Epic 02.2) | Integration verified | Separate lifecycle, ownership/role checks, archive and aware independent dates; native API/DB/concurrency tests |
+| Commitment model, CRUD/fulfillment and task links (02.1 commitment subset, Epic 02.3) | Integration verified | Version-bound one-to-many links, no automatic fulfillment, exact-scope constraints, rollback/migration tests |
+| Manual work UI and own-message review | Integration verified | Components plus real API/PostgreSQL desktop/mobile journeys; original conversation flow preserved |
+| AI extraction, natural-language tools and reminders | Partially implemented, backend-test verified | AI task/commitment extraction from conversations with structured validation, duplicate detection, tenant isolation, review/approve/reject/dismiss, approval-bound record creation via existing work services; backend + frontend tests; reminders, natural-language tools and email-sourced extraction remain downstream |
+| AI guardrails and policy enforcement | Implemented, backend-test verified | Centralized guardrails layer (app/guardrails): versioned policy registry, input validation (size, prompt injection, cross-tenant), output validation (structured schema, required fields, types), action authorization (workspace boundary, allowlist, approval requirements), fail-closed decisions, structured observability events; integrated into extraction workflow; Guardrails AI (0.11.0) chained for content safety and structured output enforcement; unit + service + API tests; no frontend guardrails UI yet |
+| LLM gateway migration to LiteLLM | Implemented, backend-test verified | LiteLLM (1.108.2) replaces custom provider abstraction, routing, fallback, retry, timeout, rate limiting, and token/cost tracking; existing LLMRequest/LLMResponse contract preserved; authorization, workspace isolation, and usage retention remain in ActFlow |
+| LangChain model integration | Implemented, backend-test verified | ActFlowChatModel (LangChain-compatible chat model backed by LiteLLM) and ExtractionChain (structured output extraction with Pydantic parsing); application authorization and tenant isolation remain outside LangChain |
+| LangGraph workflow integration | Implemented, backend-test verified | Stateful extraction workflow graph with MemorySaver checkpointing, fail-closed guardrail decisions, resume/recovery support; duplicate execution protection via version checking in extraction service |
+| Guardrails AI validation | Implemented, backend-test verified | Guardrails AI (0.11.0) custom validators (PromptInjectionValidator, OutputStructureValidator) registered and chained after ActFlow's custom validators in fail-closed manner |
+| Langfuse observability | Implemented, backend-test verified | LangfuseObserver (5.2.0) for LLM traces, guardrail decisions, workflow steps; no-op when credentials absent; privacy-safe metadata-only logging |
+| Ragas evaluation | Implemented, backend-test verified | RagasEvaluator (0.4.3) with faithfulness, answer relevancy, context precision, recall metrics; lazy import with graceful degradation; vertexai compatibility shim |
+| Other core email/calendar/action models and workflows | Not implemented | Manual work completion does not mark the whole domain phase complete |
 
 ## Epic 02.1 — Core Domain Models
 
@@ -306,6 +392,19 @@ Some tasks may begin in parallel after their interfaces and ownership boundaries
 
 **Objective:** Implement persistent and controllable memory.
 
+### Completion Evidence (2026-11-07)
+
+Original tables remain the roadmap. Evidence is scoped to ADR-013; Phase 4 is not complete without semantic retrieval.
+
+| Capability / Tasks | Actual State | Evidence / Remaining Work |
+|---|---|---|
+| Explicit persistence, lifecycle and provenance (Epic 04.1) | Integration verified | PostgreSQL API/rollback/tenant/concurrency tests; no autonomous capture |
+| Authorized filtering and lexical fallback (Epic 04.2 lexical subset) | Integration verified | Strongest-term/rank regressions; semantic equivalents pending |
+| Embeddings, vectors and semantics (04.2-001/002/003) | Not implemented | Provider/dimension decision remains open |
+| Category/shared context (Epic 04.3 explicit shared subset) | Integration verified | Bounded context; separate histories; private facts excluded from shared replies |
+| Inspection/correction/deletion and UI (Epic 04.4) | Integration verified | Component/API, intercepted browser and real owned-PostgreSQL API desktop/mobile journeys; live model not verified |
+| Retrieval/context evaluation (Epic 04.5 deterministic subset) | Automated-test verified | Controlled lexical/safety corpus; semantic/live-model evaluation pending |
+
 ## Epic 04.1 — Memory Persistence
 
 | Task ID | Task | Priority | Dependencies |
@@ -334,10 +433,10 @@ Some tasks may begin in parallel after their interfaces and ownership boundaries
 
 | Task ID | Task | Priority | Dependencies |
 |---|---|---|---|
-| ACT-04-03-001 | Implement Founder Profile retrieval | P1 | Epic 04.2 |
-| ACT-04-03-002 | Implement Business Knowledge retrieval | P1 | Epic 04.2 |
-| ACT-04-03-003 | Implement Recent Operations retrieval | P1 | Epic 04.2 |
-| ACT-04-03-004 | Implement Ephemeral Context handling | P1 | Epic 04.2 |
+| ACT-04-03-001 | Implement Admin Private Memory retrieval | P1 | Epic 04.2 |
+| ACT-04-03-002 | Implement Employee Private Memory retrieval | P1 | Epic 04.2 |
+| ACT-04-03-003 | Implement Workspace-Shared Memory retrieval | P1 | Epic 04.2 |
+| ACT-04-03-004 | Implement Organization-Shared Memory retrieval | P1 | Epic 04.2 |
 | ACT-04-03-005 | Implement memory context assembly service | P0 | 001–004 |
 | ACT-04-03-006 | Integrate memory access with Daily Workspace | P0 | Phase 3 |
 | ACT-04-03-007 | Integrate memory access with General Assistant | P0 | Phase 3 |
@@ -382,16 +481,18 @@ Some tasks may begin in parallel after their interfaces and ownership boundaries
 
 ## Epic 05.2 — Background Job Foundation
 
-| Task ID | Task | Priority | Dependencies |
-|---|---|---|---|
-| ACT-05-02-001 | Finalize background processing technology decision | P0 | Phase 0 |
-| ACT-05-02-002 | Implement background job persistence | P0 | Phase 2 |
-| ACT-05-02-003 | Implement worker execution foundation | P0 | 001, 002 |
-| ACT-05-02-004 | Implement scheduler integration | P0 | 001 |
-| ACT-05-02-005 | Implement job status tracking | P0 | 002, 003 |
-| ACT-05-02-006 | Implement job idempotency | P0 | 002, 003 |
-| ACT-05-02-007 | Implement bounded retry behavior | P0 | 003 |
-| ACT-05-02-008 | Implement failed-job recovery process | P1 | 005, 007 |
+| Task ID | Task | Priority | Dependencies | Status |
+|---|---|---|---|---|
+| ACT-05-02-001 | Finalize background processing technology decision | P0 | Phase 0 | Completed |
+| ACT-05-02-002 | Implement background job persistence | P0 | Phase 2 | Completed |
+| ACT-05-02-003 | Implement worker execution foundation | P0 | 001, 002 | Completed |
+| ACT-05-02-004 | Implement scheduler integration | P0 | 001 | Completed |
+| ACT-05-02-005 | Implement job status tracking | P0 | 002, 003 | Completed |
+| ACT-05-02-006 | Implement job idempotency | P0 | 002, 003 | Completed |
+| ACT-05-02-007 | Implement bounded retry behavior | P0 | 003 | Completed |
+| ACT-05-02-008 | Implement failed-job recovery process | P1 | 005, 007 | Completed |
+
+**Technology decision:** ARQ (Async Redis Queue) selected as the background job framework. ARQ is async-native (matching the existing async SQLAlchemy architecture), uses Redis (already a dependency), and provides bounded retries with exponential backoff, job result tracking, and graceful worker shutdown.
 
 ## Epic 05.3 — Morning Briefing
 

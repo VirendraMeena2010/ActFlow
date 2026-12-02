@@ -203,6 +203,12 @@ Acceptance conditions:
 
 # 6. Core Business Domain Acceptance
 
+## Manual Work Evidence (2026-11-07)
+
+AC-DOMAIN-001 through 004 are verified for ADR-014's manual task/commitment scope: owned PostgreSQL API/role/tenant/relationship/concurrency/migration/rollback cases, frontend components, and real-API desktop/mobile journeys. They cover user-reviewed source creation, assignments, independent aware dates/overdue, explicit completion/fulfillment, version-bound links and archival without lifecycle propagation.
+
+This does not complete automatic commitment identification, task extraction, reminders, natural-language tools or scheduled Daily Cockpit assembly. Existing conversation persistence is preserved rather than reimplemented; the broader domain phase is not marked complete.
+
 ## AC-DOMAIN-001 — Task Creation
 
 - A user can create a task.
@@ -238,6 +244,36 @@ Acceptance conditions:
 - Completing an individual task does not automatically fulfill its parent commitment.
 - Commitment status changes must follow commitment-specific rules.
 - The relationship between tasks and commitments remains consistent.
+
+**Priority:** Critical
+
+## AC-DOMAIN-007 — AI Task and Commitment Extraction
+
+- The assistant can extract actionable tasks and explicit commitments from a conversation using the LLM gateway.
+- Extracted items are distinguished as tasks or commitments only when explicit and supported by a source message; tentative or unsupported statements are not extracted.
+- Structured model output is validated before persistence; invalid output is rejected with a clear error and no partial records.
+- Each suggestion preserves a reference to its source conversation message.
+- Duplicate suggestions against an existing pending suggestion or an existing work record for the same source are suppressed.
+- Extraction respects workspace timezone and tenant isolation; users see only suggestions for their own workspace.
+- Suggestions are presented for review; users can edit fields, approve, reject, or dismiss them.
+- Approving a suggestion creates a task or commitment only after explicit user approval, using the existing work domain services, and marks the suggestion approved.
+- Rejected or dismissed suggestions are not converted into work records.
+- Concurrent decisions on the same suggestion are handled with version checks; stale or already-decided suggestions are rejected.
+- Provider failures and invalid model outputs are handled safely without creating work records.
+
+**Priority:** Critical
+
+## AC-DOMAIN-008 — AI Guardrails and Policy Enforcement
+
+- A centralized guardrails layer evaluates AI inputs, outputs, and proposed actions before they affect application state.
+- Every evaluation runs against a named, versioned policy; unknown or disabled policies fail closed (reject).
+- Input guardrails reject malformed input, oversized input, prompt-injection patterns, and cross-tenant organization/workspace references.
+- Output guardrails validate structured model output against a schema, reject invalid JSON, and detect missing required fields.
+- Action guardrails enforce server-side authorization, organization/workspace boundaries, action allowlists, and explicit approval requirements for consequential actions.
+- Permission is revalidated at action evaluation time; changed action parameters that cross tenant boundaries are rejected.
+- Guardrail decisions are logged as structured observability events with correlation/request IDs, workflow, stage, policy id/version, outcome, violation category, reason, and duration; no secrets or full conversation content are logged.
+- Decisions are fail-closed: validation or enforcement failures raise errors rather than silently bypassing controls.
+- Guardrail behavior is covered by deterministic unit, service, and API tests spanning legitimate input, malformed input, prompt injection, untrusted content, cross-tenant access, unauthorized actions, invalid structured output, provider failures, and approval-required actions.
 
 **Priority:** Critical
 
@@ -310,6 +346,12 @@ Acceptance conditions:
 **Priority:** High
 
 # 8. Memory Acceptance
+
+## Current Evidence (2026-11-07)
+
+ADR-013's explicit memory, lexical retrieval and controls have deterministic/API/concurrency tests in owned PostgreSQL schemas, component tests, intercepted browser tests and real-API PostgreSQL desktop/mobile journeys. They cover persistence, isolation, provenance, corrections/supersession, deletion/exclusion, archived creator cleanup, stale-success feedback and bounded shared context. Browser model calls are disabled, not externally verified.
+
+AC-MEM-002 remains partial because semantic retrieval is not implemented. AC-MEM-006 covers detected keyed conflicts/duplicates, not unkeyed semantic discovery. Private facts deliberately do not enter workspace-visible replies. Vector-provider, live-model, global-retention and production privacy verification are not claimed.
 
 ## AC-MEM-001 — Memory Persistence
 
@@ -829,6 +871,32 @@ When an external provider request times out or its response is lost:
 - Keyboard interaction is supported for core controls.
 
 **Priority:** Medium
+
+## AC-UI-006 - Public Product Entry
+
+- Anonymous visitors can view the public landing page at `/` without business-domain requests or an authenticated application layout.
+- Product positioning preserves independent Daily Workspace and General Assistant conversations, shared authorized memory, distinct tasks/commitments, and approval-controlled consequential actions.
+- Sign In links use existing `/login`; Sign Up and Get Started links use existing `/register`. Existing restored-session `/start` destinations and ADR-015 onboarding/assignment restrictions remain unchanged.
+- All section links have real targets. Preview switching and responsive navigation support keyboard interaction; the mobile menu closes on section selection and Escape.
+- Product examples are explicitly illustrative, not live workspace data. No fabricated customers, statistics, integrations, legal policies, or immediate-workspace-access promise appears.
+- The demo area initially says "Product demo coming soon," makes no third-party video request, and has a named source location for a future published YouTube embed. A configured video requires visitor activation before loading.
+- Privacy Policy and Terms of Service are working disclosures identifying unpublished placeholders, not nonexistent routes or invented legal agreements.
+- Desktop, laptop, tablet, and mobile layouts retain readable content, usable CTAs, and no horizontal page overflow. Application and protected-route regression checks remain passing.
+
+**Priority:** High
+
+## AC-UI-007 - Public Authentication Presentation
+
+- Existing `/login` and `/register` use the landing typography, colors and branding in an independent responsive auth layout. Application/protected routes retain their existing layout.
+- Sign In includes only email and password. Registration includes only email, display name and password, preserving required fields, display-name maximum, 12-character registration minimum and 72-UTF-8-byte password bounds. Login continues to accept existing short passwords without truncation.
+- Show/Hide password controls have accessible labels and keyboard operation; visibility changes do not modify entered values or password-manager autocomplete semantics.
+- Submission and session restoration show accurate pending feedback. Credential controls and submit are disabled while busy; repeated submit events do not issue duplicate requests.
+- Existing native validity, API errors, restoration retry and local sign-out remain available. Credentials and tokens are not exposed in logs or error presentation.
+- Cross-links use existing auth routes and retain supported invitation query/state continuation. Successful authentication retains backend-resolved `/start` destinations and ADR-015 onboarding/assignment boundaries; account creation does not grant workspace access.
+- Brand/back links return to `/`. Unsupported Remember me, password-reset/recovery, social authentication, new registration fields, or invented legal agreements are absent.
+- Desktop/mobile layout, 44px primary touch targets, readable inputs, no horizontal overflow, public entry regressions and protected navigation are verified with controlled frontend dependencies.
+
+**Priority:** High
 
 # 16. Security Acceptance
 

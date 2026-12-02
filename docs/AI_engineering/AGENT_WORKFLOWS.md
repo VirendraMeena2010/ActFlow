@@ -559,9 +559,9 @@ The workflow should produce:
 
 ## 10.5 Commitment Extraction Boundary
 
-Automatic commitment extraction remains an unresolved MVP scope decision.
+AI task and commitment extraction from conversations is implemented as a reviewable suggestion workflow. Extraction identifies potential tasks and commitments from user messages, but it must not silently create authoritative obligations: every extracted item is persisted as a pending suggestion and becomes a task or commitment only after explicit user approval through the extraction approval endpoints.
 
-The workflow may identify potential commitments, but it must not silently create authoritative obligations unless the corresponding capability and validation rules are explicitly approved.
+Extracted items are validated as structured model output, deduplicated against existing pending suggestions and work records, scoped to the requesting workspace and organization, and bound to their source conversation message. Users can edit, approve, reject, or dismiss suggestions before any authoritative record is created.
 
 # 11. EMAIL DRAFTING WORKFLOW
 
@@ -994,7 +994,34 @@ The AI workflow subsystem is considered correctly implemented when:
 | OBSERVABILITY.md | AI and application observability |
 | EVALUATION.md | AI evaluation methodology |
 
-# 23. NEXT DOCUMENT
+## 23. FRAMEWORK MIGRATION STATUS
+
+ActFlow's AI infrastructure has been migrated from custom implementations to established frameworks:
+
+| Capability | Framework | Custom Code Retained |
+|---|---|---|
+| LLM Gateway | LiteLLM 1.108.2 | Authorization, workspace isolation, usage persistence |
+| Model Integration | LangChain 1.4.9 | Prompt templates, business logic |
+| Workflow Orchestration | LangGraph 1.2.20 | Business rules, approval gates |
+| Content Safety | Guardrails AI 0.11.0 | Tenant isolation, action permissions |
+| Observability | Langfuse 5.2.0 | Structured logging (structlog) |
+| Evaluation | Ragas 0.4.3 | Deterministic unit tests |
+
+### Framework Boundaries
+
+*LiteLLM* handles provider abstraction, model routing, fallback, retry, timeout, rate limiting, and token/cost tracking. ActFlow retains authorization, workspace/tenant isolation, usage persistence, and product policies.
+
+*LangChain* provides the `ActFlowChatModel` (LangChain-compatible chat model backed by LiteLLM) and `ExtractionChain` (structured output extraction with Pydantic parsing). Application-specific authorization and tenant isolation remain outside LangChain.
+
+*LangGraph* provides stateful, checkpointed workflow graphs for multi-step AI operations such as task/commitment extraction. Fail-closed guardrail decisions terminate workflows with errors rather than proceeding.
+
+*Guardrails AI* provides content safety (prompt injection, PII, toxicity) and structured output enforcement. ActFlow's custom validators run first; Guardrails AI is chained after in a fail-closed manner.
+
+*Langfuse* provides tracing for LLM calls, guardrail decisions, and workflow steps. Disabled when credentials are not configured.
+
+*Ragas* provides evaluation metrics (faithfulness, answer relevancy, context precision, recall). Degrades gracefully to a no-op when dependency conflicts prevent import.
+
+# 23. NEXT DOCUMENT (RENUMBERED: 24)
 
 **Next file: `AGENT_DESIGN.md`**
 

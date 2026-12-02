@@ -1,5 +1,3 @@
-# SYSTEM_ARCHITECTURE.md
-
 # ActFlow — System Architecture
 
 **Document:** System Architecture  
@@ -70,10 +68,10 @@ Redis supports caching and background job coordination. LangGraph manages statef
 
 **Logical system view:**
 
-- Frontend: React application.
-- API layer: FastAPI.
-- Application modules: business logic and use cases.
-- AI orchestration: LangGraph workflows.
+- Frontend: React application with two distinct experiences — Organization Admin Portal and Employee Workspace.
+- API layer: FastAPI with centralized authorization.
+- Application modules: business logic and use cases organized by domain.
+- AI orchestration: LangGraph workflows with role-aware context assembly.
 - Persistence: PostgreSQL and pgvector.
 - Cache and job coordination: Redis.
 - Background workers: Celery or ARQ.
@@ -81,6 +79,87 @@ Redis supports caching and background job coordination. LangGraph manages statef
 - Observability: Langfuse and structured logs.
 
 The architecture should remain deployable as a small number of application processes rather than requiring independently deployed microservices.
+
+---
+
+## 1.4 Two Application Experiences
+
+ActFlow provides two separate application experiences. Frontend routing separates them visually, but authorization must always be enforced by the backend.
+
+### A. Organization Admin Portal
+
+Accessible only to the organization's single active Admin. There is no Owner role or equivalent second administrator.
+
+Responsibilities:
+
+- Organization overview.
+- Employee management.
+- Workspace management.
+- Employee invitations and onboarding.
+- Organization-wide memory management.
+- Organization policies and rules.
+- Permissions and governance.
+- Audit history.
+- Organization settings.
+
+Admin and employee login identities are separate. An Admin must never have an employee WorkspaceMembership. Retired Admin memberships retain their Admin role rather than becoming employees. Admin transfer uses a separate registered non-employee identity and deactivates the outgoing Admin atomically.
+
+### B. Employee Workspace
+
+Each employee receives an individual workspace experience containing:
+
+- Personalized dashboard.
+- AI Assistant.
+- Daily Workspace.
+- Tasks and commitments.
+- Employee private memory.
+- Workspace-shared memory.
+- Organization-shared knowledge.
+- Relevant organizational context.
+- Integrations and account settings.
+
+The Admin Portal and Employee Workspace must remain separate application experiences with backend-enforced authorization.
+
+---
+
+## 1.5 Workspace Membership Model
+
+An employee environment requires exactly one active workspace assignment per organization. Newly invited, removed, and unassigned organization members may have zero assignments and cannot enter a workspace until explicitly assigned. Organization membership and workspace creation never assign a workspace automatically.
+
+A user may belong to multiple organizations, with a separate workspace assignment in each organization.
+
+The database enforces this at the organization level with the uniqueness constraint:
+
+```text
+UNIQUE (organization_id, user_id)
+```
+
+A unique constraint on `(workspace_id, user_id)` alone is insufficient. The design must guarantee:
+
+- Workspace and organization IDs are consistent — a workspace membership cannot reference a workspace from another organization.
+- Only authorized admins can assign or reassign employees.
+- Workspace reassignment is auditable.
+- Employees cannot assign themselves to other workspaces.
+- Admin identities cannot receive any employee workspace membership.
+- Only Admins can assign, reassign, remove, or reactivate assignments. Removed/inactive assignment rows are reused under the lifetime organization/user uniqueness constraint, with prior changes retained in audit events.
+- Admins can create workspaces; employees can create only when explicitly granted `can_create_workspaces`. This permission defaults to false and does not grant management or membership rights.
+
+---
+
+## 1.6 Memory Access Scopes
+
+ActFlow supports four explicitly defined memory access scopes:
+
+| Scope | Owner | Read Access | Write Access |
+|---|---|---|---|
+| Admin Private | Specific Admin identity and organization | That same current Admin in that organization | That same current Admin in that organization |
+| Employee Private | Individual employee | Individual employee only | Individual employee only |
+| Workspace-Shared | Workspace | Authorized workspace employees | Organization Admin only |
+| Organization-Shared | Organization | Authorized organization members | Authorized creation; creator controls mutations |
+
+Workspace-shared creation, correction, exclusion/restoration, supersession, and deletion are Admin-only. Organization-shared memory retains the creator/membership policy in ADR-013; it is not Admin-only. Explicit `admin_private` is organization-scoped and owner-scoped; legacy `private`, `workspace`, and `organization` API values remain supported without relabeling old records. See ADR-015.
+
+Memory scope must be enforced through backend authorization and retrieval filtering, never through system prompts or frontend visibility alone.
 
 ---
 
@@ -624,6 +703,99 @@ For a General Assistant conversation, context resolution should consider:
 The system should not automatically inject every available record into every prompt.
 
 Context must be selected according to relevance and the workflow's requirements.
+
+---
+
+# 6.6 Centralized Authorization Architecture
+
+ActFlow uses centralized, backend-enforced authorization. Frontend routing is never a security boundary.
+
+## Authorization model
+
+Every request carries an authenticated user identity. Authorization decisions consider five distinct dimensions:
+
+| Dimension | Meaning |
+|---|---|
+| Identity | The authenticated user (`user_id`). |
+| Organization membership | Whether the user belongs to the organization (`organization_id`). |
+| Organization role | Owner, Admin, or Member within the organization. |
+| Workspace membership | Whether the user is assigned to the workspace (`workspace_id`). |
+| Designation | Job title or function — not an authorization mechanism. |
+
+Organization roles must not automatically become workspace roles. Designation must not be treated as an authorization mechanism.
+
+## Required authorization checks
+
+| Operation | Check required |
+|---|---|
+| Organization access | User is an active member of the organization. |
+| Workspace access | User has a workspace membership in the organization's workspace. |
+| Memory access | User has read/write permission for the specific memory scope (Admin Private, Employee Private, Workspace-Shared, Organization-Shared). |
+| Conversation access | User owns the conversation or belongs to the conversation's workspace. |
+| Task/commitment access | User belongs to the workspace that owns the task or commitment. |
+| Assistant context retrieval | User's effective permissions filter retrieved memory and business records. |
+| AI tool execution | User is authorized for the requested tool and integration. |
+| Administrative operations | User has Owner or Admin role in the organization. |
+
+## Prohibited patterns
+
+- Frontend visibility controlling access to data.
+- System prompts overriding backend authorization.
+- One user retrieving another user's private memory.
+- An admin retrieving an employee's private memory without an explicitly authorized access mechanism.
+- One admin retrieving another admin's private memory.
+- Employee assistants retrieving Admin Private Memory.
+- Admin assistants automatically retrieving employee private memories.
+- Employees accessing another workspace's private or workspace-shared memory.
+- Employees modifying Organization-Shared Memory.
+- Employees modifying Workspace-Shared Memory.
+- Organization roles automatically becoming workspace roles.
+- Designation independently granting administrative privileges.
+- Admin Private Memory accessed by an assistant operating in a different organization.
+
+---
+
+# 6.7 Assistant Context Boundaries
+
+ActFlow supports separate admin and employee assistant contexts.
+
+## Admin assistant context
+
+May contain:
+
+- Organization Admin's own organization-scoped private memories.
+- Authorized organization-shared memories (read-only for admins unless creating or modifying).
+- Authorized workspace information.
+- Organization overview.
+- Employee and workspace information permitted by admin role.
+- Organization-level decisions and policies.
+- Authorized operational information.
+
+Must never automatically include another person's private memories.
+
+## Employee assistant context
+
+May contain:
+
+- Employee's own private memories.
+- Employee's assigned workspace-shared memories (read-only).
+- Authorized organization-shared memories (read-only).
+- Employee's own tasks and commitments.
+- Relevant workspace context.
+- Authorized organizational context.
+
+Must never include:
+
+- Organization Admin Private Memory.
+- Other employees' private memories.
+- Unauthorized workspace information.
+- Restricted administrative information.
+
+## Organization-wide rules
+
+Organization-shared rules and policies should be available to employee assistants across authorized workspaces. The system must not create separate copies of the same official company rule for every workspace. A shared organizational knowledge source with permission-aware retrieval is used instead.
+
+The context assembly architecture must be configurable and extensible, not hardcoded separately for every job designation.
 
 ---
 

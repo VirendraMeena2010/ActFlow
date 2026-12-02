@@ -2,11 +2,10 @@
 
 **Document:** GUARDRAILS.md  
 **Version:** 1.0  
-**Status:** Proposed Architecture Specification  
+**Status:** Implemented (MVP guardrails layer)  
 **Product:** ActFlow  
 **AI Orchestration:** LangGraph  
 **Backend:** FastAPI  
-**Primary Database:** PostgreSQL  
 **Target MVP:** Q1 2027
 
 ---
@@ -859,5 +858,19 @@ The guardrail specification is ready for implementation when:
 - Failure and recovery behavior is defined.
 - Audit requirements are documented.
 - Security evaluation scenarios are available.
+
+## 21. IMPLEMENTATION STATUS (MVP)
+
+The guardrail layer is implemented in `backend/app/guardrails/` and wired into the extraction workflow:
+
+- `policy.py` — versioned policies (`Policy`, `PolicyRule`, `PolicyRegistry`) and decision/enforcement types; default MVP policies for input, output, and action validation.
+- `validators.py` — deterministic input (size, prompt injection, cross-tenant), output (schema, required fields, types), and action (workspace boundary, allowlist, approval) validators.
+- `service.py` — `GuardrailsService` with `evaluate_input`/`evaluate_output`/`evaluate_action` and `require_allow` fail-closed helper; structured observability events via structlog (no secrets or full content logged).
+- `api/routes/guardrails.py` — `POST /api/v1/guardrails/evaluate/{input|output|action}` and `GET /api/v1/guardrails/policies`.
+- Integration — extraction input validated before the LLM call and output validated on model responses (`app/services/extraction.py`).
+- Guardrails AI — `app/guardrails/guardrails_ai_integration.py` wraps Guardrails AI `Guard` for content-safety (prompt injection, PII, toxicity) and structured output enforcement, chained after ActFlow's custom validators in a fail-closed manner.
+- Tests — unit, service, and API tests under `backend/tests/guardrails/` plus an extraction-to-guardrail integration test.
+
+Known limitations: prompt-injection detection is heuristic (one defense layer, not a complete proof); no frontend guardrails UI yet; semantic memory, Gmail, calendar, and registered-tool execution are not yet wired into guardrails.
 
 **End of GUARDRAILS.md**

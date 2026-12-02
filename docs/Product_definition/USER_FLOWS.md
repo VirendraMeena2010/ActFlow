@@ -133,6 +133,16 @@ The user can move between the two conversational environments without losing the
 
 # 4. User Flow 01 — Onboarding and Workspace Setup
 
+## Public Entry and Authentication Handoff (2026-11-10)
+
+- Anonymous first-time visitors see the product landing page at `/`, independently of the authenticated Admin and Employee layouts.
+- Product, Features, How it works, and View Demo navigate to public-page sections. The interactive product preview contains illustrative content only and does not initialize a Daily Workspace or conversation.
+- Sign In uses `/login`; Sign Up and Get Started use `/register`. These are the existing forms, not a new authentication flow. Restored sessions at `/` retain the existing `/start` handoff.
+- `/start` resolves the existing authorized destination: organization onboarding, Admin overview, or the Employee experience subject to workspace assignment. Signup itself does not grant a workspace or change an identity's environment.
+- The demo is an explicit coming-soon placeholder until a published video is supplied; legal disclosures are unpublished placeholders, not legal policies.
+
+**ADR-015 qualification:** The individual-workspace setup flow below is a historical product proposal, not current automatic provisioning behavior. Accepted ADR-015 and explicit organization/workspace assignment take precedence; this landing task does not implement the remaining preference, integration, or automatic-initialization steps.
+
 ## Objective
 
 Create an individual ActFlow workspace and establish the user's operating preferences.
@@ -412,6 +422,8 @@ The user can continue strategic discussions across multiple days without losing 
 
 # 10. User Flow 07 — Shared Business Memory
 
+**Current explicit-user slice (ADR-013):** `/memory` provides reviewed creation, category/sharing selection, provenance/version inspection, correction, supersession, exclusion/restoration and deletion. Own-message Remember actions open review rather than automatically saving. Private records stay owner-only and never enter workspace-visible replies; explicit organization sharing can serve both environments without merging histories. Lexical retrieval is implemented; automatic capture and semantic steps below remain future workflow requirements.
+
 ## Objective
 
 Allow both conversational environments to use a shared source of business context.
@@ -450,6 +462,8 @@ ActFlow retrieves relevant customer information from shared business memory.
 Both environments maintain conversational separation while sharing business knowledge.
 
 # 11. User Flow 08 — Commitment Identification
+
+**Current manual slice (ADR-014):** Own completed user messages expose Create commitment/Create task actions. The review form leaves title/deadline/stakeholder choices to the user and creates a Pending record only after explicit confirmation. AI identification/extraction in the flow below is not implemented; tentative language is not silently promoted.
 
 ## Objective
 
@@ -649,6 +663,8 @@ Identify scheduling conflicts and suggest alternative meeting times.
 The user can resolve scheduling conflicts with contextual suggestions and controlled execution.
 
 # 16. User Flow 13 — Task and Commitment Management
+
+**Current interface:** `/work` separates task and commitment lists/details, responsibility/priority/date controls, independent lifecycle actions, same-workspace link/unlink reviews and archive confirmation. Due and scheduled dates are independent, including overdue catch-up. Completing a task never fulfills a commitment; fulfillment requires a separate explicit operation and never completes tasks. Backend ownership/role/version checks remain authoritative.
 
 ## Objective
 

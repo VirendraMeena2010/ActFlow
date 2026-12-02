@@ -271,6 +271,29 @@ Trade-offs:
 - Indexing and query strategies require evaluation.
 - Very large-scale vector workloads may require reconsideration.
 
+### Amendment (2026-11-27) — Durable store is authoritative; the in-memory store is an adapter
+
+**Status:** Implemented in code; the durable path is **not yet verified against PostgreSQL** (migration, extension and query behaviour remain database-gated).
+
+**Context.** The first implementation of NX-05-01 queried pgvector first and silently rebuilt an in-memory vector store whenever the durable query raised. That made the failure modes ADR-003 exists to prevent - a missing migration, a missing `vector` extension, a database outage - indistinguishable from a healthy semantic search: results kept appearing, tests stayed green, and only a warning log hinted that durability was gone.
+
+**Decision.**
+
+1. **One source of truth.** `memory_records` is authoritative; `memory_record_embeddings` (pgvector) is the only durable *retrieval* representation. There is no second persistent store.
+2. **The in-memory store is a development/test adapter**, selected explicitly: it is used only when the caller supplies no database session, or when a caller that has no database opts in with `allow_in_memory_fallback=True`. It is never a substitute for a failed durable query.
+3. **"No matches" and "store unavailable" are different answers.** An available store that ranks nothing returns an empty list and the caller falls back to lexical retrieval. An unavailable store returns no semantic items at all, logs at error level (`durable_semantic_retrieval_unavailable`) and records the state in `LangChainSemanticRetriever.last_durable_state` (`durable` / `unavailable` / `no_query_embedding` / `in_memory`).
+4. **Authorization is unchanged.** Durable queries remain restricted to the caller's already-authorized record identifiers, filtered in SQL; ranking can reorder authorized records but never widen the candidate set.
+
+**Alternatives considered.**
+
+- *Keep the silent fallback* (previous behaviour): rejected - it conceals exactly the durability regressions the ADR is meant to guarantee.
+- *Remove the in-memory store entirely*: rejected - offline tests and local development have no database, and the adapter keeps those paths deterministic and infrastructure-free.
+- *Treat a durable failure as an error for the whole request*: rejected for now - context assembly degrades to lexical retrieval rather than failing the user's conversation; the degradation is reported instead of hidden.
+
+**Failure behaviour.** Embedding refresh stays best-effort and isolated: it runs in its own savepoint after the memory transaction commits, so a provider or database failure never fails a committed memory write and never rolls back unrelated session work. Semantic retrieval failure surfaces as "no semantic items" plus an error-level signal, never as fabricated durable results.
+
+**Migration and operational implications.** Environments require the `vector` extension and migration `a3c5e7f9b1d2`; without them retrieval degrades (visibly) to lexical search. Monitoring should alert on `durable_semantic_retrieval_unavailable`, and an operational diagnostic should assert that `memory_record_embeddings` exists and is populated. Local development and the offline suite need no database.
+
 ### Review Conditions
 
 Review when memory volume or retrieval performance exceeds the validated MVP requirements.
@@ -677,6 +700,104 @@ Trade-offs:
 
 Reconsider module boundaries when new features reveal repeated or unclear responsibilities.
 
+## ADR-013 - Explicit Memory Controls and Safe Lexical Context
+
+**Status:** Accepted
+**Date:** 2026-11-07
+**Scope:** Current explicit-user memory, not automatic capture or semantic retrieval.
+
+### Context
+
+Persistent memory was an empty scaffold. Embedding-model selection and automatic capture eligibility remain open. Existing conversation responses are workspace-visible; injecting user-private facts would bypass memory privacy through persisted replies.
+
+### Decision
+
+- Persist explicitly reviewed user input, with server-owned `user_confirmed` verification and optional provenance from the caller's own completed message.
+- Persist Founder Profile, Business Knowledge and Recent Operations. Ephemeral Context remains transient and is never automatically saved.
+- Default to private ownership within one organization. Private records are owner-only across that organization's authorized workspaces and never enter workspace-visible replies.
+- Workspace sharing is limited to the exact workspace. Explicit organization sharing exposes records to active members across authorized Daily and General environments.
+- Only the creator may mutate memory. Scope, category, provenance and topic key are immutable; widening access requires a separate explicit creation.
+- Creator-authorized exclusion and hard deletion remain available in archived workspaces; creation, correction, restoration and supersession stay blocked there.
+- Require expected versions and row locks. Preserve correction/supersession snapshots; reject active duplicate normalized content and topic keys within the same scope/category.
+- Hard deletion removes the selected record, all its versions and its generated lexical index transactionally. Audit events contain action metadata, not content. Separate superseded records and transcripts are not silently deleted.
+- Recent Operations requires a user-selected future expiry within 14 days. Expiry excludes retrieval; no automatic permanent retention or scheduled purge policy is inferred.
+- Use PostgreSQL English full-text search as a labeled lexical fallback. Retain strongest distinct query-term coverage, then normalized rank and recency. This is an algorithm, not a semantic-quality score.
+- Bound injected memory to five complete records and 6,000 characters. Treat it as untrusted reference data, surface detected keyed conflicts and record IDs/versions rather than content in generation metadata.
+- Omit grounded assistant messages from future model context if their referenced shared facts were deleted, excluded, superseded, expired or corrected. Do not rewrite the transcript.
+- Grounding dependencies propagate transitively from retained assistant history into subsequent reply metadata, even with no new lexical retrieval; identifiers/versions only, never copied fact content.
+
+### Alternatives and Consequences
+
+An unselected embedding provider, automatic capture, private facts in shared replies and silent global retention defaults were not introduced. Semantic retrieval, unkeyed conflict detection and automatic purge remain unfinished. Private-memory assistance needs an owner-only response boundary; the completed workspace-visible conversation policy is unchanged.
+
+**Implementation:** Migration `f6a8c2d4e9b1`, `app/memory`, `/memories` and reviewed frontend controls. Review when embedding selection, private response visibility or retention policy is approved.
+
+## ADR-014 - Manual Task and Commitment Lifecycles
+
+**Status:** Accepted
+**Date:** 2026-11-07
+**Scope:** Manual management and reviewed conversation sources, not AI extraction, reminders or external execution.
+
+### Context
+
+The product defines Pending states while the database document lists TODO/OPEN/BLOCKED/OVERDUE as suggestions. The product specifies one related commitment per task; multiple commitments per task need explicit future support. No existing work data needs compatibility aliases.
+
+### Decision
+
+- Task states: `pending`, `in_progress`, `completed`, `cancelled`. Commitment states: `pending`, `in_progress`, `fulfilled`, `cancelled`.
+- Priorities: `low`, `medium`, `high`, `urgent`, default `medium`.
+- Create Pending records. Pending/In Progress may move to either active state or an explicitly chosen terminal state. Terminal records cannot be reopened through ordinary status updates.
+- Derive overdue from due time and a non-terminal state; do not persist a competing overdue lifecycle.
+- Due and scheduled timestamps are independent timezone-aware planning facts. Catch-up after due is valid and stays overdue; never silently shift either date. Query range bounds must remain ordered.
+- Keep separate tables, timestamps and validation. One commitment has many tasks; a task has at most one commitment. Task completion/cancellation never changes commitment status; fulfillment never completes tasks.
+- Bind records/links to one organization and workspace, deriving organization from authorized access. Reject cross-tenant/cross-workspace links at service and database boundaries.
+- Creators and active organization owners/admins manage records. Assigned task users or responsible commitment owners may also make explicit lifecycle changes. Frontend flags are not authority.
+- Validate responsible users against active organization membership. Do not infer missing due dates or stakeholder identities.
+- Require expected versions for mutations/links, transactional row locks and content-free audit metadata.
+- DELETE archives the selected record and removes its links without changing related lifecycles or deleting unrelated work.
+- Conversation-source actions open review forms and accept only the caller's own completed user message. Tentative language becomes no obligation without an explicit creation action.
+
+### Alternatives and Consequences
+
+Non-product status aliases, many-to-many task links and automatic fulfillment were not introduced. Automatic extraction, reminders, natural-language tools, cross-workspace migration and account/offboarding retention require separate documented workflows/decisions. Review when the product expands relationships, terminal reopening or sharing semantics.
+
+## ADR-015 - Single Admin, Separate Identities, Explicit Assignments and Scoped Memory
+
+**Status:** Accepted from the user-confirmed completion architecture, 2026-11-09.
+
+This decision overrides draft Owner/equivalent-administrator roles, optional Admin employee membership, implicit workspace assignment, and Admin-only organization-shared-memory statements. It refines ADR-013 rather than removing its creator-based organization-sharing policy.
+
+- Exactly one active Admin per active organization; no Owner or equivalent role. Admin identities never have employee WorkspaceMembership.
+- Admin and employee login identities use the existing shared authentication endpoints but cannot mix retained organization-membership roles. First enrollment establishes identity class; inactive/removed memberships retain it. This avoids a speculative identity-column backfill.
+- Admin transfer targets a separate registered non-employee identity. The outgoing Admin becomes removed, retaining Admin role. The new `/transfer-admin` path is authoritative; `/transfer-ownership` is a deprecated compatibility URL only.
+- Employees have zero assignments while onboarding/unassigned and exactly one when accessing a workspace. Lifetime organization/user uniqueness retains one assignment row; explicit reassignment/reactivation reuses it and preserves audit history. Removal, deactivation, and rejoining cannot restore stale access automatically.
+- Workspace creation is available to Admins and explicitly permissioned employees. `can_create_workspaces` defaults false; creation does not assign or select the creator's workspace and grants no administrative capabilities.
+- Admin Portal uses organization-level authority and separate workspace metadata management, not employee operational APIs. Organization deletion is soft: access and pending invitations are revoked while identity/audit records remain.
+- `admin_private` ownership is specific user plus organization. Existing `private` (employee), `workspace`, and `organization` literals/records are preserved. Workspace-shared mutations are Admin-only through every API/service path. Organization-shared authorized-creator permissions remain unchanged.
+- Account token versions support durable logout revocation; password bounds match bcrypt's UTF-8 byte limits. Local auth throttling is not a substitute for a trusted shared edge limiter in multi-worker deployment.
+- Migrations `9a2c4e6f8b10` and `a1b3c5d7e9f0` are authored and statically validated, not executed. They do not assign employees or convert/backfill legacy identity/memory data. Preflight refuses inconsistent legacy state for explicit operator resolution.
+
+Unresolved: shared-memory creator/account-deletion retention, external-action approver permissions/expiry, semantic-vector configuration/evaluation, durable workflow restart recovery, and live database/provider/deployment validation. Inaccessible legacy Admin-owned `private` records require an explicit classification/retention decision, not automatic relabeling.
+
+## ADR-016 - Gated Google Write Scopes and Executed-Action Integrity
+
+**Status:** Accepted, 2026-11-25.
+
+### Context
+
+Email and calendar actions were previously defined but had no execution path: approval was recorded and nothing happened, so an approved action could never produce a real provider effect. Production readiness also requires that a request never reports success it did not confirm.
+
+### Decision
+- Google consent requests read scopes by default. Write scopes (`gmail.send`, `gmail.compose`, `calendar.events`) are requested only when `GOOGLE_WRITE_SCOPES_ENABLED` is enabled by an operator. Accounts that granted read-only scopes keep working for reads; writes fail closed with `reauthorization_required` or `insufficient_permission`.
+- Only an approved proposal is dispatched, and execution re-reads the stored proposal inside its own transaction. The approval binding hash covers the tool identity and canonicalized parameters, so parameters cannot be edited between approval and execution.
+- Execution states are `executing`, `executed`, `failed` and `uncertain`. A timeout or a provider response without a reference is `uncertain` and must be reconciled; it is never reported as success and never retried blindly.
+- Each execution carries a deterministic idempotency key derived from the proposal, and the Gmail Message-ID is derived from it, so a duplicate send is detectable by the provider.
+- Every execution, failure and repair writes an audit event containing identifiers and status only, never email bodies, calendar descriptions or credentials.
+- `uncertain` was added to the action status constraint by merge migration `f7b1c2d3e4a5`, which also converts the parameter columns to JSONB.
+
+### Consequences
+Write paths are exercised only by automated tests until a Google account grants write scopes and an approved action is executed against the live provider; that remains unverified. Enable `GOOGLE_WRITE_SCOPES_ENABLED` deliberately, because consent then covers send and modify capabilities for every connected account.
+
 # 6. Technology Selection Register
 
 This section records technology directions separately from accepted architecture requirements.
@@ -849,14 +970,9 @@ Questions:
 
 ## DEC-PROD-001 — Multi-User Workspace Model
 
-**Status:** Open
+**Status:** Membership and identity model resolved by ADR-015; external-action approval policy remains open.
 
-Questions:
-- Is the MVP single-founder or multi-member?
-- Can multiple users share business memory?
-- Are roles required?
-- Who can approve external actions?
-- How are ownership and membership represented?
+ActFlow is organizational and multi-member, with one Admin, separate employee identities, explicit single-workspace assignments, and authorized shared memory. Consequential external-action approvers/expiry must not be invented from these membership rules.
 
 ## DEC-PROD-002 — Memory Approval Policy
 

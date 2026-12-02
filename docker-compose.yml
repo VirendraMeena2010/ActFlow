@@ -1,0 +1,140 @@
+# Run with an explicit --env-file argument to avoid implicit dotenv loading.
+# Verification must use a unique --project-name; never delete persistent volumes.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: actflow
+      POSTGRES_PASSWORD: ${ACTFLOW_POSTGRES_PASSWORD:?Provide a database password}
+      POSTGRES_DB: actflow
+    volumes:
+      - actflow_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "actflow", "-d", "actflow"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [actflow-network]
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.2-alpine
+    environment:
+      REDIS_PASSWORD: ${ACTFLOW_REDIS_PASSWORD:?Provide a Redis password}
+    command: ["sh", "-c", 'exec redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"']
+    volumes:
+      - actflow_redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [actflow-network]
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    # Deployments pull this exact immutable tag from the registry; local
+    # development builds the same reference from source.
+    image: ${ACTFLOW_BACKEND_IMAGE:-actflow-backend:local}
+    environment: &backend-environment
+      ENVIRONMENT: production
+      ACTFLOW_ENV_FILE_DISABLED: "1"
+      DATABASE_URL: postgresql+asyncpg://actflow:${ACTFLOW_POSTGRES_PASSWORD:?Provide a database password}@postgres:5432/actflow
+      REDIS_URL: redis://:${ACTFLOW_REDIS_PASSWORD:?Provide a Redis password}@redis:6379/0
+      REDIS_ENABLED: "true"
+      REDIS_REQUIRED: "true"
+      BACKGROUND_JOBS_ENABLED: "true"
+      BACKGROUND_JOBS_REQUIRED: "true"
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Provide a production signing secret}
+      LLM_OPENAI_API_KEY: ${LLM_OPENAI_API_KEY:-}
+      FRONTEND_ORIGIN: ${ACTFLOW_FRONTEND_ORIGIN:-http://localhost:8080}
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks: [actflow-network]
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 40s
+    restart: unless-stopped
+
+  # One-shot schema migration. Selected explicitly (`--profile maintenance run
+  # --rm --no-deps migrate`) by the deploy workflow before the application is
+  # rolled, so a deployment never runs code against an unmigrated schema.
+  migrate:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: ${ACTFLOW_BACKEND_IMAGE:-actflow-backend:local}
+    environment: *backend-environment
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [actflow-network]
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+    profiles: [maintenance]
+
+  worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: ${ACTFLOW_BACKEND_IMAGE:-actflow-backend:local}
+    environment: *backend-environment
+    command: ["python", "-m", "app.background.worker"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "arq", "--check", "app.background.settings.JobSettings"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks: [actflow-network]
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 40s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: ${ACTFLOW_FRONTEND_IMAGE:-actflow-frontend:local}
+    depends_on:
+      backend: {condition: service_healthy}
+    ports:
+      - "127.0.0.1:${ACTFLOW_FRONTEND_PORT:-8080}:8080"
+    networks: [actflow-network]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+volumes:
+  actflow_postgres_data:
+  actflow_redis_data:
+
+networks:
+  actflow-network:
+    driver: bridge

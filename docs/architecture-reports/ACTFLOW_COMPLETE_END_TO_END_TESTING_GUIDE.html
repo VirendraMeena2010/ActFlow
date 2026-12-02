@@ -1,0 +1,1563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ActFlow — Complete End-to-End Testing Guide</title>
+<style>
+  :root {
+    /* Dark palette — layered charcoal surfaces */
+    --bg: #0b0f14;
+    --surface: #131923;
+    --surface-soft: #1c2430;
+    --surface-lift: #232d3a;
+    --ink: #f1f5f9;
+    --ink-soft: #94a3b8;
+    --muted: #64748b;
+    --line: #2d3748;
+    --line-soft: #334155;
+    --primary: #38bdf8;
+    --primary-soft: rgba(56, 189, 248, 0.12);
+    --accent: #22d3ee;
+    --success: #4ade80;
+    --danger: #f87171;
+    --warning: #fbbf24;
+    --radius: 8px;
+    --transition: 160ms ease;
+    --font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html { height: 100%; }
+  body {
+    margin: 0; min-width: 320px; font-family: var(--font);
+    color: var(--ink); background: var(--bg);
+    font-synthesis: none; text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page { min-height: 100vh; display: flex; flex-direction: column; }
+
+  /* ---------- Topbar ---------- */
+  header.topbar {
+    background: var(--surface); border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 32px; height: 72px; position: sticky; top: 0; z-index: 30;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 650; color: var(--primary); letter-spacing: -0.5px; }
+  .brand .mark { width: 32px; height: 32px; border-radius: 6px; background: var(--primary-soft); color: var(--primary); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; }
+  .doc-title { font-size: 13px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+
+  /* ---------- Layout ---------- */
+  main { flex: 1; padding: 48px 32px 64px; max-width: 1200px; margin: 0 auto; width: 100%; }
+  footer { background: var(--surface); border-top: 1px solid var(--line); padding: 24px 32px; font-size: 12px; color: var(--muted); text-align: center; }
+
+  /* ---------- Typography ---------- */
+  h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.5px; margin: 0 0 8px; color: var(--ink); }
+  h2 { font-size: 22px; font-weight: 600; letter-spacing: -0.4px; margin: 40px 0 12px; color: var(--ink); padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 16px; font-weight: 600; letter-spacing: -0.2px; margin: 24px 0 8px; color: var(--ink-soft); }
+  h4 { font-size: 14px; font-weight: 600; margin: 16px 0 6px; color: var(--ink-soft); }
+  p { font-size: 14px; line-height: 1.7; color: var(--ink-soft); margin: 0 0 12px; }
+  ul, ol { font-size: 14px; line-height: 1.7; color: var(--ink-soft); margin: 0 0 16px; padding-left: 22px; }
+  li { margin-bottom: 6px; }
+  code { font-family: var(--mono); font-size: 12px; background: var(--surface-soft); color: var(--primary); padding: 2px 6px; border-radius: 4px; }
+  pre { background: #070c12; color: #e2e8f0; padding: 16px; border-radius: var(--radius); overflow-x: auto; font-size: 12px; line-height: 1.5; margin: 16px 0; border: 1px solid var(--line); }
+
+  /* ---------- Cards ---------- */
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 24px; margin: 16px 0; }
+  .card h3 { margin-top: 0; }
+
+  /* ---------- Tables ---------- */
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13px; }
+  th { background: var(--surface-soft); color: var(--ink-soft); font-weight: 600; text-align: left; padding: 10px 12px; border-bottom: 2px solid var(--line); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+  td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--ink-soft); }
+  tr:hover td { background: var(--surface-lift); }
+  tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
+
+  /* ---------- Test cards ---------- */
+  .test-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; margin: 12px 0; background: var(--surface); }
+  .test-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 12px; flex-wrap: wrap; }
+  .test-id { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 4px; background: var(--surface-soft); color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+  .test-title { font-size: 15px; font-weight: 600; color: var(--ink); margin: 0; }
+  .test-field { font-size: 13px; margin: 6px 0; }
+  .test-field strong { color: var(--ink); }
+  .test-field code { font-size: 11px; }
+  .checkbox-row { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; }
+  .checkbox-row input { width: 16px; height: 16px; accent-color: var(--primary); }
+  .step-list { counter-reset: step; list-style: none; padding: 0; margin: 10px 0; }
+  .step-list li { counter-increment: step; margin-bottom: 10px; padding-left: 32px; position: relative; }
+  .step-list li::before { content: counter(step); position: absolute; left: 0; top: 1px; width: 20px; height: 20px; border-radius: 50%; background: var(--primary); color: #020617; font-weight: 700; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
+
+  /* ---------- Badges & status ---------- */
+  .badge { display: inline-flex; align-items: center; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.4px; }
+  .badge-not-tested { background: rgba(148, 163, 184, 0.15); color: var(--ink-soft); border: 1px solid rgba(148, 163, 184, 0.25); }
+  .badge-passed { background: rgba(74, 222, 128, 0.15); color: var(--success); border: 1px solid rgba(74, 222, 128, 0.25); }
+  .badge-failed { background: rgba(248, 113, 113, 0.15); color: var(--danger); border: 1px solid rgba(248, 113, 113, 0.25); }
+  .badge-blocked { background: rgba(251, 191, 36, 0.15); color: var(--warning); border: 1px solid rgba(251, 191, 36, 0.25); }
+  .badge-partial { background: rgba(251, 191, 36, 0.15); color: var(--warning); border: 1px solid rgba(251, 191, 36, 0.25); }
+
+  /* ---------- Layout helpers ---------- */
+  .grid { display: grid; gap: 16px; }
+  .grid-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+  .flow-step { display: flex; align-items: center; gap: 10px; margin: 10px 0; padding: 12px 16px; background: var(--surface-soft); border-radius: var(--radius); border-left: 3px solid var(--primary); }
+  .flow-num { width: 24px; height: 24px; border-radius: 50%; background: var(--primary); color: #020617; font-weight: 700; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .anchor { scroll-margin-top: 90px; }
+
+  /* ---------- TOC ---------- */
+  .toc { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 24px; margin: 24px 0; }
+  .toc h3 { margin-top: 0; font-size: 16px; margin-bottom: 16px; color: var(--ink); }
+  .toc ul { list-style: none; padding: 0; margin: 0; }
+  .toc li { margin: 6px 0; font-size: 13px; }
+  .toc li a { color: var(--ink-soft); text-decoration: none; display: block; padding: 4px 8px; border-radius: 4px; }
+  .toc li a:hover { color: var(--primary); background: var(--surface-soft); }
+
+  /* ---------- Cover ---------- */
+  .cover { background: radial-gradient(circle at 50% 0%, #131923 0%, #0b0f14 100%); color: var(--ink); padding: 80px 32px; border-radius: 0 0 48px 0; margin-bottom: 40px; position: relative; overflow: hidden; border: 1px solid var(--line); }
+  .cover::before { content: ''; position: absolute; top: -20%; right: -20%; width: 40%; height: 40%; background: radial-gradient(circle, rgba(56, 189, 248, 0.08) 0%, transparent 70%); pointer-events: none; }
+  .cover h1 { color: var(--ink); font-size: 40px; margin-bottom: 16px; letter-spacing: -1px; }
+  .cover p { color: var(--ink-soft); font-size: 17px; line-height: 1.6; margin-bottom: 24px; }
+  .cover-meta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+  .cover-meta div { background: var(--surface-soft); border: 1px solid var(--line); border-radius: 6px; padding: 8px 14px; font-size: 12px; color: var(--ink-soft); }
+
+  /* ---------- Utility boxes ---------- */
+  .warning-box { background: rgba(251, 191, 36, 0.1); border: 1px solid rgba(251, 191, 36, 0.25); border-radius: var(--radius); padding: 14px 18px; margin: 16px 0; font-size: 13px; color: var(--warning); }
+  .info-box { background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: var(--radius); padding: 14px 18px; margin: 16px 0; font-size: 13px; color: var(--primary); }
+  .muted { color: var(--muted); }
+
+  /* ---------- Copy buttons ---------- */
+  .copy-btn {
+    background: var(--surface-lift); border: 1px solid var(--line); color: var(--ink-soft);
+    border-radius: 4px; font-size: 11px; padding: 2px 8px; cursor: pointer;
+  }
+  .copy-btn:hover { color: var(--primary); border-color: var(--primary); }
+
+  /* ---------- Back to top ---------- */
+  .back-to-top {
+    position: fixed; bottom: 24px; right: 24px; z-index: 50;
+    background: var(--primary); color: #020617; border: none; border-radius: 50%;
+    width: 44px; height: 44px; font-weight: 700; font-size: 14px; cursor: pointer;
+    opacity: 0; transform: translateY(10px); transition: opacity 160ms ease, transform 160ms ease;
+  }
+  .back-to-top.visible { opacity: 1; transform: translateY(0); }
+
+  /* ---------- Responsive ---------- */
+  @media (max-width: 768px) {
+    header.topbar { padding: 0 16px; }
+    main { padding: 24px 16px 48px; }
+    .grid-2 { grid-template-columns: 1fr; }
+    .cover { padding: 48px 16px; border-radius: 0 0 24px 0; }
+    .back-to-top { bottom: 16px; right: 16px; }
+  }
+
+  /* ---------- Print ---------- */
+  @media print {
+    body { background: #0b0f14; color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    header.topbar, footer, .back-to-top { display: none; }
+    main { padding: 0; }
+    .test-card { break-inside: avoid; }
+    h2, h3 { break-after: avoid; }
+    .cover { border-radius: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="topbar">
+    <div class="brand">
+      <div class="mark">AF</div>
+      <span>ActFlow</span>
+    </div>
+    <div class="doc-title">End-to-End Testing Guide · Operational Manual</div>
+  </header>
+
+  <main>
+    <!-- Cover -->
+    <section class="cover">
+      <h1>ActFlow</h1>
+      <p>Complete End-to-End Testing Guide — Operational Manual for Admin and Employee Validation</p>
+      <div class="cover-meta">
+        <div><strong>Document:</strong> ACTFLOW_COMPLETE_END_TO_END_TESTING_GUIDE.html</div>
+        <div><strong>Version:</strong> 1.0</div>
+        <div><strong>Status:</strong> Active — based on implemented repository</div>
+        <div><strong>Repository:</strong> C:\Actflow</div>
+        <div><strong>Generated:</strong> 2026-11-11</div>
+      </div>
+    </section>
+
+    <!-- Table of Contents -->
+    <div class="toc">
+      <h3>Table of Contents</h3>
+      <ul>
+        <li><a href="#part-a">Part A — Testing Overview</a></li>
+        <li><a href="#part-b">Part B — Real Admin Testing Journey</a></li>
+        <li><a href="#part-c">Part C — Real Employee Testing Journey</a></li>
+        <li><a href="#part-d">Part D — AI and Agent Testing</a></li>
+        <li><a href="#part-e">Part E — Redis and Background Job Testing</a></li>
+        <li><a href="#part-f">Part F — Security and Authorization Testing</a></li>
+        <li><a href="#part-g">Part G — Integration Testing</a></li>
+        <li><a href="#part-h">Part H — Frontend Testing</a></li>
+        <li><a href="#part-i">Part I — Failure and Recovery Testing</a></li>
+        <li><a href="#part-j">Part J — Final Acceptance Checklist</a></li>
+      </ul>
+    </div>
+
+    <!-- PART A -->
+    <section class="anchor" id="part-a"></section>
+    <h2>Part A — Testing Overview</h2>
+
+    <div class="card">
+      <h3>A.1 What Will Be Tested</h3>
+      <p>This guide covers end-to-end validation of the ActFlow application from the perspective of real Admin and Employee users. It tests complete user journeys, AI execution lifecycle, security boundaries, integrations, frontend pages, failure recovery, and observability.</p>
+      <p class="muted"><strong>Important:</strong> Tests are marked as "Not Tested" by default. A tester must execute each test case and record the actual result. Do not mark tests as passed automatically.</p>
+    </div>
+
+    <div class="card">
+      <h3>A.2 Required Environment</h3>
+      <ul>
+        <li>Backend: FastAPI application running on a configured port (see backend documentation for actual port configuration)</li>
+        <li>Frontend: React development server or built production assets</li>
+        <li>Database: PostgreSQL with pgvector extension (configured via application settings)</li>
+        <li>Browser: Chrome, Firefox, Safari, or Edge (latest version)</li>
+        <li>Network: Access to backend API from frontend and browser</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>A.3 Required Services</h3>
+      <table>
+        <tr><th>Service</th><th>Status</th><th>Notes</th></tr>
+        <tr><td>PostgreSQL + pgvector</td><td>Required</td><td>Primary application database</td></tr>
+        <tr><td>Redis</td><td>Not implemented</td><td>Referenced in code but not wired; background jobs cannot execute</td></tr>
+        <tr><td>LLM Provider (via LiteLLM)</td><td>Required for AI tests</td><td>Configured via application settings; credentials not in this document</td></tr>
+        <tr><td>Google OAuth</td><td>Optional for integration tests</td><td>Gmail/Calendar connection; requires Google Cloud project credentials</td></tr>
+        <tr><td>Langfuse</td><td>Optional</td><td>AI observability; requires Langfuse account and credentials</td></tr>
+        <tr><td>Logfire</td><td>Optional</td><td>Backend observability; requires Logfire account and credentials</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>A.4 Required Credentials (Variable Names Only)</h3>
+      <p>Never record actual secret values. Use environment variable names:</p>
+      <ul>
+        <li><code>ACTFLOW_DATABASE_URL</code> — PostgreSQL connection string</li>
+        <li><code>ACTFLOW_JWT_SECRET_KEY</code> — JWT signing key</li>
+        <li><code>ACTFLOW_LLM_API_KEY</code> — LLM provider API key</li>
+        <li><code>ACTFLOW_LANGFUSE_PUBLIC_KEY</code> — Langfuse public key</li>
+        <li><code>ACTFLOW_LANGFUSE_SECRET_KEY</code> — Langfuse secret key</li>
+        <li><code>ACTFLOW_LOGFIRE_TOKEN</code> — Logfire ingest token</li>
+        <li><code>GOOGLE_CLIENT_ID</code> — Google OAuth client ID</li>
+        <li><code>GOOGLE_CLIENT_SECRET</code> — Google OAuth client secret</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>A.5 How to Start the Application</h3>
+      <div class="warning-box">
+        <p><strong>Do not modify .env files.</strong> Derive all configuration from existing repository files and documentation.</p>
+      </div>
+      <ol>
+        <li>Verify the backend application can import: <code>python -c "import app.main; print('ok')"</code> from the backend directory.</li>
+        <li>Start the backend server using the project's configured command (check existing project documentation for the exact command and port).</li>
+        <li>Start the frontend development server using the project's configured command (check frontend package.json scripts).</li>
+        <li>Open the frontend URL in a browser and verify the landing page loads.</li>
+        <li>Verify the backend health: navigate to the API documentation (typically /docs) to confirm the backend is responding.</li>
+      </ol>
+    </div>
+
+    <div class="card">
+      <h3>A.6 How to Verify the Application Is Running</h3>
+      <ul>
+        <li>Frontend: Landing page loads at the configured frontend URL without console errors.</li>
+        <li>Backend: API documentation page loads; health checks respond.</li>
+        <li>Database: Backend can connect to PostgreSQL (login/register works).</li>
+        <li>Network: Frontend API calls reach the backend (CORS configured).</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>A.7 How to Identify Configured Ports</h3>
+      <ul>
+        <li>Check backend <code>app/core/config.py</code> for port configuration.</li>
+        <li>Check frontend <code>package.json</code> for dev server port.</li>
+        <li>Check existing project documentation (README, AGENTS.md, implementation plan) for port values.</li>
+        <li>Do not invent ports — derive from repository files.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>A.8 How to Inspect Application Logs</h3>
+      <ul>
+        <li>Backend logs: Check the terminal/console where the backend server is running.</li>
+        <li>Structured logging: Backend uses structlog; errors and warnings are logged to stdout/stderr.</li>
+        <li>Frontend logs: Check browser developer tools console.</li>
+        <li>Telemetry: Langfuse and Logfire failures are logged as warnings but do not break execution.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>A.9 Common Setup Problems</h3>
+      <ul>
+        <li>Backend cannot connect to database: Verify DATABASE_URL and that PostgreSQL is running.</li>
+        <li>Frontend cannot reach backend: Verify CORS configuration and that both services are on accessible URLs.</li>
+        <li>JWT errors: Verify JWT_SECRET_KEY is set and consistent between backend services.</li>
+        <li>LLM failures: Verify LLM provider credentials and that LiteLLM can reach the provider endpoint.</li>
+        <li>OAuth failures: Verify Google OAuth redirect URIs match the configured frontend URL.</li>
+      </ul>
+    </div>
+
+    <!-- PART B -->
+    <section class="anchor" id="part-b"></section>
+    <h2>Part B — Real Admin Testing Journey</h2>
+    <p>This is a chronological test journey for the Organization Admin role. Execute each test case in order.</p>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">ADM-001</span>
+        <h3 class="test-title">Admin Registration</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Authentication / Registration</div>
+      <div class="test-field"><strong>Objective:</strong> Verify a new user can register and receive a JWT access token.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Backend running; database accessible; registration not rate-limited.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /register</li>
+          <li>Enter email, password (1-72 UTF-8 bytes), display name</li>
+          <li>Submit the registration form</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Redirect to /onboarding or dashboard; JWT stored.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> User created in users table; JWT issued with token_version=0; audit event recorded.</div>
+      <div class="test-field"><strong>Expected Database:</strong> New row in users table with status='active', must_change_password=false.</div>
+      <div class="test-field"><strong>Failure Scenarios:</strong> Email already registered (409); rate limited (429); database unavailable (503).</div>
+      <div class="checkbox-row"><input type="checkbox" id="adm-001-pass"><label for="adm-001-pass">Passed</label> <input type="checkbox" id="adm-001-fail"><label for="adm-001-fail">Failed</label> <input type="checkbox" id="adm-001-blocked"><label for="adm-001-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">ADM-002</span>
+        <h3 class="test-title">Organization Creation</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Organization Management</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Admin can create an organization via /onboarding.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Admin registered and authenticated.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /onboarding</li>
+          <li>Enter organization name, slug, timezone</li>
+          <li>Submit to create organization</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Redirect to Admin Portal (/admin); organization context loaded.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Organization created; OrganizationMembership with role='admin'; audit events for organization.created and membership.admin_assigned.</div>
+      <div class="test-field"><strong>Expected Database:</strong> New row in organizations; new row in organization_memberships with role='admin', can_create_workspaces=false.</div>
+      <div class="test-field"><strong>Failure Scenarios:</strong> Slug already exists (409); identity conflict if user already has member role elsewhere (409).</div>
+      <div class="checkbox-row"><input type="checkbox" id="adm-002-pass"><label for="adm-002-pass">Passed</label> <input type="checkbox" id="adm-002-fail"><label for="adm-002-fail">Failed</label> <input type="checkbox" id="adm-002-blocked"><label for="adm-002-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">ADM-003</span>
+        <h3 class="test-title">Admin Login</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Authentication / Login</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Admin can log in and access the Admin Portal.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Admin registered; organization created.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /login</li>
+          <li>Enter email and password</li>
+          <li>Submit login form</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Redirect to /admin/overview; JWT stored; organization context loaded.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Credentials validated; JWT issued; token_version included.</div>
+      <div class="test-field"><strong>Expected Database:</strong> No changes (login is read-only for credentials).</div>
+      <div class="test-field"><strong>Failure Scenarios:</strong> Invalid credentials (401); rate limited (429); user inactive or deleted.</div>
+      <div class="checkbox-row"><input type="checkbox" id="adm-003-pass"><label for="adm-003-pass">Passed</label> <input type="checkbox" id="adm-003-fail"><label for="adm-003-fail">Failed</label> <input type="checkbox" id="adm-003-blocked"><label for="adm-003-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">ADM-004</span>
+        <h3 class="test-title">Admin Dashboard</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Admin Portal</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Admin dashboard loads with organization overview.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Admin authenticated; organization active.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /admin/overview</li>
+          <li>Review organization overview card</li>
+          <li>Verify navigation sidebar shows all Admin destinations</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Dashboard displays organization name, slug, timezone, employee count, workspace count, pending invitations.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Organization access verified; data returned scoped to organization.</div>
+      <div class="test-field"><strong>Failure Scenarios:</strong> Organization not found (404); unauthorized (403).</div>
+      <div class="checkbox-row"><input type="checkbox" id="adm-004-pass"><label for="adm-004-pass">Passed</label> <input type="checkbox" id="adm-004-fail"><label for="adm-004-fail">Failed</label> <input type="checkbox" id="adm-004-blocked"><label for="adm-004-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">ADM-005</span>
+        <h3 class="test-title">Organization Settings</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Organization Management</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Admin can update organization name and timezone.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Admin authenticated; organization active.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /admin/organization</li>
+          <li>Update organization name or timezone</li>
+          <li>Submit changes</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Success message displayed; updated values shown.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Organization updated; audit event for organization.updated recorded.</div>
+      <div class="test-field"><strong>Expected Database:</strong> organizations row updated with new name/timezone.</div>
+      <div class="test-field"><strong>Failure Scenarios:</strong> Unauthorized (403 if not Admin); organization not found (404).</div>
+      <div class="checkbox-row"><input type="checkbox" id="adm-005-pass"><label for="adm-005-pass">Passed</label> <input type="checkbox" id="adm-005-fail"><label for="adm-005-fail">Failed</label> <input type="checkbox" id="adm-005-blocked"><label for="adm-005-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">ADM-006</span>
+        <h3 class="test-title">Workspace Creation</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Workspace Management</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Admin can create a workspace.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Admin authenticated; organization active.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /admin/workspaces</li>
+          <li>Enter workspace name, type (daily/general), timezone</li>
+          <li>Submit to create workspace</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Workspace appears in workspace list.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Workspace created; audit event for workspace.created recorded.</div>
+      <div class="test-field"><strong>Expected Database:</strong> New row in workspaces with organization_id, workspace_type, status='active'.</div>
+      <div class="test-field"><strong>Failure Scenarios:</strong> Invalid workspace type (400); insufficient permissions (403).</div>
+      <div class="checkbox-row"><input type="checkbox" id="adm-006-pass"><label for="adm-006-pass">Passed</label> <input type="checkbox" id="adm-006-fail"><label for="adm-006-fail">Failed</label> <input type="checkbox" id="adm-006-blocked"><label for="adm-006-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">ADM-007</span>
+        <h3 class="test-title">Employee Creation</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Employee Management</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Admin can create an employee with workspace assignment.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Admin authenticated; at least one active workspace exists.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /admin/employees</li>
+          <li>Enter email, display name, position, temporary password, select workspace</li>
+          <li>Submit to create employee</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Employee appears in employee list; success message displayed.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> User created with must_change_password=true; OrganizationMembership created; WorkspaceMembership created; audit event for employee.created recorded.</div>
+      <div class="test-field"><strong>Expected Database:</strong> New user row; new organization_membership row (role='member'); new workspace_membership row.</div>
+      <div class="test-field"><strong>Failure Scenarios:</strong> Email already registered (409); workspace not found (404); unauthorized (403).</div>
+      <div class="checkbox-row"><input type="checkbox" id="adm-007-pass"><label for="adm-007-pass">Passed</label> <input type="checkbox" id="adm-007-fail"><label for="adm-007-fail">Failed</label> <input type="checkbox" id="adm-007-blocked"><label for="adm-007-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">ADM-008</span>
+        <h3 class="test-title">Employee Assignment</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Workspace Assignment</div>
+      <div class="test-field"><strong>Objective:</strong> Verify employee is assigned to exactly one workspace.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Employee created; workspace active.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /admin/employees</li>
+          <li>Review workspace assignment for the employee</li>
+          <li>Verify only one workspace membership exists</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Employee list shows assigned workspace.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> WorkspaceMembership links employee to workspace; status='active'.</div>
+      <div class="test-field"><strong>Expected Database:</strong> workspace_memberships row with organization_id, workspace_id, user_id, role='member', status='active'.</div>
+      <div class="checkbox-row"><input type="checkbox" id="adm-008-pass"><label for="adm-008-pass">Passed</label> <input type="checkbox" id="adm-008-fail"><label for="adm-008-fail">Failed</label> <input type="checkbox" id="adm-008-blocked"><label for="adm-008-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">ADM-009</span>
+        <h3 class="test-title">Organization Memory</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Memory Management</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Admin can create and manage organization memory.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Admin authenticated; organization active.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /admin/memory</li>
+          <li>Click "Create memory"</li>
+          <li>Enter content, select scope (organization/workspace/admin_private), memory type</li>
+          <li>Submit to save memory</li>
+          <li>Inspect the created memory; verify version history</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Memory appears in memory list; detail view shows provenance and version.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> MemoryRecord created; MemoryVersion snapshot; audit event recorded.</div>
+      <div class="test-field"><strong>Expected Database:</strong> memory_records row with organization_id, scope, content_hash, version_number=1, status='active'.</div>
+      <div class="test-field"><strong>Failure Scenarios:</strong> Invalid scope permissions (403); stale version (409); database unavailable (503).</div>
+      <div class="checkbox-row"><input type="checkbox" id="adm-009-pass"><label for="adm-009-pass">Passed</label> <input type="checkbox" id="adm-009-fail"><label for="adm-009-fail">Failed</label> <input type="checkbox" id="adm-009-blocked"><label for="adm-009-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">ADM-010</span>
+        <h3 class="test-title">Admin Private Memory</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Memory Privacy</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Admin private memory is scoped to the Admin only.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Admin authenticated; organization active.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /admin/memory</li>
+          <li>Create memory with scope="admin_private"</li>
+          <li>Verify only this Admin can read/edit it</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Admin-private memory visible only to the creating Admin.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> MemoryRecord with scope='admin_private', owner_user_id=Admin's user_id.</div>
+      <div class="test-field"><strong>Expected Database:</strong> memory_records row with scope='admin_private', owner_user_id set, workspace_id null.</div>
+      <div class="checkbox-row"><input type="checkbox" id="adm-010-pass"><label for="adm-010-pass">Passed</label> <input type="checkbox" id="adm-010-fail"><label for="adm-010-fail">Failed</label> <input type="checkbox" id="adm-010-blocked"><label for="adm-010-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">ADM-011</span>
+        <h3 class="test-title">Integrations (Google OAuth)</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> External Integrations</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Google account connection status can be viewed.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Admin authenticated; organization active.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /daily</li>
+          <li>Review Google integration status card</li>
+          <li>Verify connection status shows connected/not connected</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Integration status card shows Google email (if connected) or "Not connected".</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Integration status endpoint returns connection state.</div>
+      <div class="test-field"><strong>Failure Scenarios:</strong> OAuth not configured; integration endpoint unavailable.</div>
+      <div class="checkbox-row"><input type="checkbox" id="adm-011-pass"><label for="adm-011-pass">Passed</label> <input type="checkbox" id="adm-011-fail"><label for="adm-011-fail">Failed</label> <input type="checkbox" id="adm-011-blocked"><label for="adm-011-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">ADM-012</span>
+        <h3 class="test-title">Audit and Monitoring</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Audit History</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Admin can view audit history.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Admin authenticated; organization active.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /admin/audit</li>
+          <li>Review audit event list</li>
+          <li>Verify events include organization, membership, workspace, memory operations</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Audit events listed with event_type, actor, target, timestamp.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Audit events queried and returned scoped to organization.</div>
+      <div class="test-field"><strong>Expected Database:</strong> audit_events rows exist for performed operations.</div>
+      <div class="checkbox-row"><input type="checkbox" id="adm-012-pass"><label for="adm-012-pass">Passed</label> <input type="checkbox" id="adm-012-fail"><label for="adm-012-fail">Failed</label> <input type="checkbox" id="adm-012-blocked"><label for="adm-012-blocked">Blocked</label></div>
+    </div>
+
+    <!-- PART C -->
+    <section class="anchor" id="part-c"></section>
+    <h2>Part C — Real Employee Testing Journey</h2>
+    <p>This is a chronological test journey for the Employee role. Execute each test case in order.</p>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">EMP-001</span>
+        <h3 class="test-title">Employee Login</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Authentication / Login</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Employee can log in with provided credentials.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Employee created by Admin; temporary password provided.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /login</li>
+          <li>Enter email and temporary password</li>
+          <li>Submit login form</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Redirect to /change-password (must_change_password=true).</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Credentials validated; JWT issued with must_change_password=true.</div>
+      <div class="checkbox-row"><input type="checkbox" id="emp-001-pass"><label for="emp-001-pass">Passed</label> <input type="checkbox" id="emp-001-fail"><label for="emp-001-fail">Failed</label> <input type="checkbox" id="emp-001-blocked"><label for="emp-001-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">EMP-002</span>
+        <h3 class="test-title">First-Login Password Change</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Password Change</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Employee must change password before accessing workspace.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Employee logged in; must_change_password=true.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /change-password</li>
+          <li>Enter current password, new password (12+ chars), confirm</li>
+          <li>Submit password change</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Redirect to workspace (/employee) after successful change.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Password hash updated; must_change_password=false; token_version incremented.</div>
+      <div class="test-field"><strong>Expected Database:</strong> users row updated with new password_hash, must_change_password=false, incremented token_version.</div>
+      <div class="checkbox-row"><input type="checkbox" id="emp-002-pass"><label for="emp-002-pass">Passed</label> <input type="checkbox" id="emp-002-fail"><label for="emp-002-fail">Failed</label> <input type="checkbox" id="emp-002-blocked"><label for="emp-002-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">EMP-003</span>
+        <h3 class="test-title">Employee Dashboard</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Employee Workspace</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Employee sees assigned workspace and navigation.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Employee authenticated; password changed; workspace assigned.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /employee</li>
+          <li>Review workspace assignment card</li>
+          <li>Verify navigation links: Daily Workspace, Assistant, Memory, Work</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Dashboard shows assigned workspace name; no organization selector; no Join Organization link.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Organization access returned with workspace_id; environment='employee'.</div>
+      <div class="checkbox-row"><input type="checkbox" id="emp-003-pass"><label for="emp-003-pass">Passed</label> <input type="checkbox" id="emp-003-fail"><label for="emp-003-fail">Failed</label> <input type="checkbox" id="emp-003-blocked"><label for="emp-003-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">EMP-004</span>
+        <h3 class="test-title">Workspace Access</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Workspace Isolation</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Employee can only access assigned workspace.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Employee authenticated; workspace assigned.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /daily and /work</li>
+          <li>Verify both pages show the assigned workspace</li>
+          <li>Attempt to access a different workspace (should fail)</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Pages load with assigned workspace context; cross-workspace access denied.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Workspace authorization checks employee's WorkspaceMembership.</div>
+      <div class="test-field"><strong>Failure Scenarios:</strong> Access to unassigned workspace returns 403.</div>
+      <div class="checkbox-row"><input type="checkbox" id="emp-004-pass"><label for="emp-004-pass">Passed</label> <input type="checkbox" id="emp-004-fail"><label for="emp-004-fail">Failed</label> <input type="checkbox" id="emp-004-blocked"><label for="emp-004-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">EMP-005</span>
+        <h3 class="test-title">Daily Workspace</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Daily Cockpit</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Daily Cockpit loads with work summaries.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Employee authenticated; active workspace assigned.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /daily</li>
+          <li>Initialize the operational day</li>
+          <li>Review task and commitment counts</li>
+          <li>Navigate between dates</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Daily Cockpit shows tasks, commitments, overdue counts, date navigation.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Daily workspace initialized; cockpit data returned for the operational date.</div>
+      <div class="checkbox-row"><input type="checkbox" id="emp-005-pass"><label for="emp-005-pass">Passed</label> <input type="checkbox" id="emp-005-fail"><label for="emp-005-fail">Failed</label> <input type="checkbox" id="emp-005-blocked"><label for="emp-005-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">EMP-006</span>
+        <h3 class="test-title">AI Assistant</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> General Assistant</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Employee can converse with the AI Assistant.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Employee authenticated; active workspace assigned.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /assistant</li>
+          <li>Send a message</li>
+          <li>Verify AI response is received</li>
+          <li>Verify conversation history is independent of Daily conversations</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Message sent; AI response displayed; conversation history maintained.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Conversation created; LLM generation recorded; response saved.</div>
+      <div class="checkbox-row"><input type="checkbox" id="emp-006-pass"><label for="emp-006-pass">Passed</label> <input type="checkbox" id="emp-006-fail"><label for="emp-006-fail">Failed</label> <input type="checkbox" id="emp-006-blocked"><label for="emp-006-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">EMP-007</span>
+        <h3 class="test-title">Conversation History</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Conversation Independence</div>
+      <div class="test-field"><strong>Objective:</strong> Verify General Assistant history is separate from Daily conversations.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Employee has conversations in both Assistant and Daily.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /assistant and review history</li>
+          <li>Navigate to /daily and review daily conversations section</li>
+          <li>Verify histories are not merged</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Separate conversation lists for Assistant and Daily.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Conversations scoped by environment; independent lifecycles.</div>
+      <div class="checkbox-row"><input type="checkbox" id="emp-007-pass"><label for="emp-007-pass">Passed</label> <input type="checkbox" id="emp-007-fail"><label for="emp-007-fail">Failed</label> <input type="checkbox" id="emp-007-blocked"><label for="emp-007-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">EMP-008</span>
+        <h3 class="test-title">Memory Retrieval</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Memory Access</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Employee can view and create memory in assigned workspace.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Employee authenticated; workspace assigned.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /memory</li>
+          <li>Review memory list (organization, workspace, private scopes)</li>
+          <li>Create a private memory</li>
+          <li>Verify memory appears in list</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Memory list shows accessible scopes; private memory created and visible.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> MemoryService enforces scope-based access; employee can read private and workspace memory.</div>
+      <div class="checkbox-row"><input type="checkbox" id="emp-008-pass"><label for="emp-008-pass">Passed</label> <input type="checkbox" id="emp-008-fail"><label for="emp-008-fail">Failed</label> <input type="checkbox" id="emp-008-blocked"><label for="emp-008-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">EMP-009</span>
+        <h3 class="test-title">Tasks and Commitments</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Work Management</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Employee can create and manage tasks and commitments.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Employee authenticated; workspace assigned.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /work</li>
+          <li>Create a task</li>
+          <li>Create a commitment</li>
+          <li>Link the task to the commitment</li>
+          <li>Verify completing a task does NOT fulfill the commitment</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Task and commitment created; link established; completion status separate.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Task and commitment records created; commitment_task_link created; independent statuses.</div>
+      <div class="checkbox-row"><input type="checkbox" id="emp-009-pass"><label for="emp-009-pass">Passed</label> <input type="checkbox" id="emp-009-fail"><label for="emp-009-fail">Failed</label> <input type="checkbox" id="emp-009-blocked"><label for="emp-009-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">EMP-010</span>
+        <h3 class="test-title">Calendar and Email Intelligence</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Google Integration</div>
+      <div class="test-field"><strong>Objective:</strong> Verify calendar events and email messages appear when Google connected.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Employee authenticated; Google account connected.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /daily</li>
+          <li>Review calendar events and email messages sections</li>
+          <li>Verify no write/send/approval actions are available</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Calendar events and email messages displayed; no send/change controls.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Integration status endpoint returns connected; cockpit data includes calendar/email.</div>
+      <div class="checkbox-row"><input type="checkbox" id="emp-010-pass"><label for="emp-010-pass">Passed</label> <input type="checkbox" id="emp-010-fail"><label for="emp-010-fail">Failed</label> <input type="checkbox" id="emp-010-blocked"><label for="emp-010-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">EMP-011</span>
+        <h3 class="test-title">Settings — Password Change</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Password Change</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Employee can change password after initial change.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Employee authenticated; password already changed.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /change-password</li>
+          <li>Enter current password, new password, confirm</li>
+          <li>Submit</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Success redirect; new password works for subsequent login.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Password hash updated; token_version incremented; old tokens invalidated.</div>
+      <div class="checkbox-row"><input type="checkbox" id="emp-011-pass"><label for="emp-011-pass">Passed</label> <input type="checkbox" id="emp-011-fail"><label for="emp-011-fail">Failed</label> <input type="checkbox" id="emp-011-blocked"><label for="emp-011-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">EMP-012</span>
+        <h3 class="test-title">Logout and Reauthentication</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Authentication / Logout</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Employee can log out and log back in.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Employee authenticated.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Click Sign out</li>
+          <li>Verify redirect to /login</li>
+          <li>Log in again with updated credentials</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Redirect to /login; new session established.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> token_version incremented on logout; new JWT issued on login.</div>
+      <div class="checkbox-row"><input type="checkbox" id="emp-012-pass"><label for="emp-012-pass">Passed</label> <input type="checkbox" id="emp-012-fail"><label for="emp-012-fail">Failed</label> <input type="checkbox" id="emp-012-blocked"><label for="emp-012-blocked">Blocked</label></div>
+    </div>
+
+    <!-- PART D -->
+    <section class="anchor" id="part-d"></section>
+    <h2>Part D — AI and Agent Testing</h2>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">AI-001</span>
+        <h3 class="test-title">LLM Gateway — Successful Generation</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> LLM Gateway</div>
+      <div class="test-field"><strong>Objective:</strong> Verify LLM generation completes and is traced in Langfuse.</div>
+      <div class="test-field"><strong>Preconditions:</strong> LLM provider configured; Langfuse credentials optional.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Send a message via General Assistant (/assistant)</li>
+          <li>Verify AI response is received</li>
+          <li>Check Langfuse for the generation trace (if credentials configured)</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> AI response displayed in conversation.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> LLMRequest processed; LLMResponse returned; observer.record_llm_generation() called with trace_id, request_id, model, tokens, latency, cost, status='success'.</div>
+      <div class="test-field"><strong>Expected Langfuse:</strong> Generation trace visible with token usage, latency, cost, success status.</div>
+      <div class="checkbox-row"><input type="checkbox" id="ai-001-pass"><label for="ai-001-pass">Passed</label> <input type="checkbox" id="ai-001-fail"><label for="ai-001-fail">Failed</label> <input type="checkbox" id="ai-001-blocked"><label for="ai-001-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">AI-002</span>
+        <h3 class="test-title">LLM Gateway — Provider Failure</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> LLM Gateway Resilience</div>
+      <div class="test-field"><strong>Objective:</strong> Verify gateway falls back or returns error when provider fails.</div>
+      <div class="test-field"><strong>Preconditions:</strong> LLM provider configured to fail (or temporarily unavailable).</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Send a message via General Assistant</li>
+          <li>Verify error or fallback response</li>
+          <li>Verify application does not crash</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Error message displayed or fallback response shown.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Circuit breaker records failure; fallback to next provider if configured; normalized error returned; Langfuse records status='failed'.</div>
+      <div class="test-field"><strong>Failure Scenarios:</strong> All providers unavailable → ProviderUnavailableError; timeout → TimeoutError.</div>
+      <div class="checkbox-row"><input type="checkbox" id="ai-002-pass"><label for="ai-002-pass">Passed</label> <input type="checkbox" id="ai-002-fail"><label for="ai-002-fail">Failed</label> <input type="checkbox" id="ai-002-blocked"><label for="ai-002-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">AI-003</span>
+        <h3 class="test-title">LLM Gateway — Timeout</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> LLM Gateway Timeout</div>
+      <div class="test-field"><strong>Objective:</strong> Verify timeout handling does not hang the application.</div>
+      <div class="test-field"><strong>Preconditions:</strong> LLM provider slow to respond.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Send a message with a short timeout</li>
+          <li>Verify timeout error is returned within the deadline</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Timeout error message displayed.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> asyncio.timeout triggers; TimeoutError raised; usage record with status='failed' or 'cancelled'.</div>
+      <div class="checkbox-row"><input type="checkbox" id="ai-003-pass"><label for="ai-003-pass">Passed</label> <input type="checkbox" id="ai-003-fail"><label for="ai-003-fail">Failed</label> <input type="checkbox" id="ai-003-blocked"><label for="ai-003-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">AI-004</span>
+        <h3 class="test-title">LangGraph Workflow Execution</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> LangGraph Workflows</div>
+      <div class="test-field"><strong>Objective:</strong> Verify extraction workflow runs and is traced in Langfuse.</div>
+      <div class="test-field"><strong>Preconditions:</strong> LangGraph workflow configured; PostgreSQL checkpointer available.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Trigger a conversation extraction (via Assistant or Daily)</li>
+          <li>Verify workflow completes</li>
+          <li>Check Langfuse for workflow trace (if credentials configured)</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Extraction results displayed.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> LangGraph workflow runs; checkpointer saves state; LangfuseLangGraphHandler traces node execution, LLM calls, tool calls.</div>
+      <div class="test-field"><strong>Expected Langfuse:</strong> Workflow trace with node steps, LLM events, tool events.</div>
+      <div class="checkbox-row"><input type="checkbox" id="ai-004-pass"><label for="ai-004-pass">Passed</label> <input type="checkbox" id="ai-004-fail"><label for="ai-004-fail">Failed</label> <input type="checkbox" id="ai-004-blocked"><label for="ai-004-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">AI-005</span>
+        <h3 class="test-title">Memory Retrieval in AI Context</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Memory + AI</div>
+      <div class="test-field"><strong>Objective:</strong> Verify memory can be retrieved and used in AI conversations.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Memory records exist; AI Assistant accessible.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Create a memory record via /memory</li>
+          <li>Send a message to Assistant referencing the memory content</li>
+          <li>Verify AI response incorporates context</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> AI response references memory content.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Memory search returns relevant records; conversation context includes memory.</div>
+      <div class="checkbox-row"><input type="checkbox" id="ai-005-pass"><label for="ai-005-pass">Passed</label> <input type="checkbox" id="ai-005-fail"><label for="ai-005-fail">Failed</label> <input type="checkbox" id="ai-005-blocked"><label for="ai-005-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">AI-006</span>
+        <h3 class="test-title">Task and Commitment Extraction</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Work Extraction</div>
+      <div class="test-field"><strong>Objective:</strong> Verify AI can extract tasks and commitments from conversations.</div>
+      <div class="test-field"><strong>Preconditions:</strong> AI Assistant accessible; work service available.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Send a message mentioning a task or commitment</li>
+          <li>Verify extraction workflow processes the message</li>
+          <li>Verify task/commitment appears in /work</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Extracted work record appears in Work page.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> WorkService creates task or commitment; extraction workflow traced in Langfuse.</div>
+      <div class="checkbox-row"><input type="checkbox" id="ai-006-pass"><label for="ai-006-pass">Passed</label> <input type="checkbox" id="ai-006-fail"><label for="ai-006-fail">Failed</label> <input type="checkbox" id="ai-006-blocked"><label for="ai-006-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">AI-007</span>
+        <h3 class="test-title">Langfuse vs Logfire Correlation</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Observability Correlation</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Langfuse and Logfire traces can be correlated via request_id.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Both Langfuse and Logfire credentials configured.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Send a message via General Assistant</li>
+          <li>Find the request_id in Langfuse generation trace</li>
+          <li>Find the same request_id in Logfire HTTP trace</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> N/A (backend verification).</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Same request_id appears in both Langfuse and Logfire traces.</div>
+      <div class="test-field"><strong>Note:</strong> Correlation depends on both platforms being configured and accessible.</div>
+      <div class="checkbox-row"><input type="checkbox" id="ai-007-pass"><label for="ai-007-pass">Passed</label> <input type="checkbox" id="ai-007-fail"><label for="ai-007-fail">Failed</label> <input type="checkbox" id="ai-007-blocked"><label for="ai-007-blocked">Blocked</label></div>
+    </div>
+
+    <!-- PART E -->
+    <section class="anchor" id="part-e"></section>
+    <h2>Part E — Redis and Background Job Testing</h2>
+    <div class="warning-box">
+      <p><strong>Redis and background jobs are NOT implemented in the current repository.</strong></p>
+      <p>The codebase contains arq background job code (app/background/settings.py, worker.py, jobs.py) but no Redis client connection, queue, or worker is wired into the application. These tests cannot currently be performed.</p>
+    </div>
+    <table>
+      <tr><th>Test Area</th><th>Status</th><th>Reason</th></tr>
+      <tr><td>Redis connectivity</td><td><span class="badge badge-not-tested">Not Tested</span></td><td>No Redis instance configured</td></tr>
+      <tr><td>Queue behavior</td><td><span class="badge badge-not-tested">Not Tested</span></td><td>No Redis queue wired</td></tr>
+      <tr><td>Job creation and execution</td><td><span class="badge badge-not-tested">Not Tested</span></td><td>arq code present but not connected</td></tr>
+      <tr><td>Retry behavior</td><td><span class="badge badge-not-tested">Not Tested</span></td><td>No job runner active</td></tr>
+      <tr><td>Duplicate job protection</td><td><span class="badge badge-not-tested">Not Tested</span></td><td>No job runner active</td></tr>
+      <tr><td>Worker availability</td><td><span class="badge badge-not-tested">Not Tested</span></td><td>No worker process running</td></tr>
+      <tr><td>Job status and recovery</td><td><span class="badge badge-not-tested">Not Tested</span></td><td>No job runner active</td></tr>
+    </table>
+
+    <!-- PART F -->
+    <section class="anchor" id="part-f"></section>
+    <h2>Part F — Security and Authorization Testing</h2>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">SEC-001</span>
+        <h3 class="test-title">Employee Accessing Admin Routes</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Authorization</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Employee cannot access Admin-only routes.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Employee authenticated.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Log in as Employee</li>
+          <li>Attempt to navigate to /admin/overview, /admin/employees, /admin/organization</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Navigation does not show Admin routes; direct access redirected or shows unauthorized.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> API returns 403 Forbidden for Admin-only endpoints.</div>
+      <div class="test-field"><strong>Expected Data Outcome:</strong> No organization management data returned to Employee.</div>
+      <div class="checkbox-row"><input type="checkbox" id="sec-001-pass"><label for="sec-001-pass">Passed</label> <input type="checkbox" id="sec-001-fail"><label for="sec-001-fail">Failed</label> <input type="checkbox" id="sec-001-blocked"><label for="sec-001-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">SEC-002</span>
+        <h3 class="test-title">Employee Accessing Another Workspace</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Workspace Isolation</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Employee cannot access unassigned workspaces.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Employee authenticated; workspace assigned; another workspace exists in organization.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Log in as Employee</li>
+          <li>Attempt to access /daily or /work with a different workspace_id</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Access denied or workspace not available.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Workspace authorization check returns 403.</div>
+      <div class="test-field"><strong>Expected Data Outcome:</strong> No data from other workspace returned.</div>
+      <div class="checkbox-row"><input type="checkbox" id="sec-002-pass"><label for="sec-002-pass">Passed</label> <input type="checkbox" id="sec-002-fail"><label for="sec-002-fail">Failed</label> <input type="checkbox" id="sec-002-blocked"><label for="sec-002-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">SEC-003</span>
+        <h3 class="test-title">Employee Accessing Another Organization's Data</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Organization Isolation</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Employee cannot access data from other organizations.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Employee authenticated; another organization exists.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Log in as Employee</li>
+          <li>Attempt API calls with another organization's ID</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Organization not found or access denied.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Queries filtered by organization_id; 404 or 403 returned.</div>
+      <div class="test-field"><strong>Expected Data Outcome:</strong> Zero rows from other organization.</div>
+      <div class="checkbox-row"><input type="checkbox" id="sec-003-pass"><label for="sec-003-pass">Passed</label> <input type="checkbox" id="sec-003-fail"><label for="sec-003-fail">Failed</label> <input type="checkbox" id="sec-003-blocked"><label for="sec-003-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">SEC-004</span>
+        <h3 class="test-title">Employee Modifying Organization Memory</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Memory Access Control</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Employee cannot modify organization-scoped memory they don't own.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Employee authenticated; organization memory record exists (created by Admin).</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Log in as Employee</li>
+          <li>Attempt to update or delete an organization-scoped memory record</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Update/delete disabled or error returned.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> MemoryService.can_edit() returns false; 403 Forbidden.</div>
+      <div class="test-field"><strong>Expected Data Outcome:</strong> Memory record unchanged.</div>
+      <div class="checkbox-row"><input type="checkbox" id="sec-004-pass"><label for="sec-004-pass">Passed</label> <input type="checkbox" id="sec-004-fail"><label for="sec-004-fail">Failed</label> <input type="checkbox" id="sec-004-blocked"><label for="sec-004-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">SEC-005</span>
+        <h3 class="test-title">Employee Creating Organization</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Authorization Boundaries</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Employee cannot create an organization.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Employee authenticated.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Log in as Employee</li>
+          <li>Attempt to navigate to /onboarding</li>
+          <li>Attempt POST /organizations API call</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> /onboarding not accessible; API call rejected.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Identity check rejects non-admin identity; 403 Forbidden.</div>
+      <div class="checkbox-row"><input type="checkbox" id="sec-005-pass"><label for="sec-005-pass">Passed</label> <input type="checkbox" id="sec-005-fail"><label for="sec-005-fail">Failed</label> <input type="checkbox" id="sec-005-blocked"><label for="sec-005-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">SEC-006</span>
+        <h3 class="test-title">Unauthorized API Requests</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Authentication</div>
+      <div class="test-field"><strong>Objective:</strong> Verify API requests without valid JWT are rejected.</div>
+      <div class="test-field"><strong>Preconditions:</strong> No authentication.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Make API calls without Authorization header</li>
+          <li>Make API calls with expired/invalid JWT</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Redirect to login; error message displayed.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> 401 Unauthorized for missing/invalid token.</div>
+      <div class="checkbox-row"><input type="checkbox" id="sec-006-pass"><label for="sec-006-pass">Passed</label> <input type="checkbox" id="sec-006-fail"><label for="sec-006-fail">Failed</label> <input type="checkbox" id="sec-006-blocked"><label for="sec-006-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">SEC-007</span>
+        <h3 class="test-title">Expired or Invalid Sessions</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Session Management</div>
+      <div class="test-field"><strong>Objective:</strong> Verify expired sessions are rejected and token revocation works.</div>
+      <div class="test-field"><strong>Preconditions:</strong> User authenticated; token_version known.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Log out (increments token_version)</li>
+          <li>Attempt to use the old JWT</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Redirect to login on old token use.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> JWT decode succeeds but token_version mismatch → 401 Unauthorized.</div>
+      <div class="checkbox-row"><input type="checkbox" id="sec-007-pass"><label for="sec-007-pass">Passed</label> <input type="checkbox" id="sec-007-fail"><label for="sec-007-fail">Failed</label> <input type="checkbox" id="sec-007-blocked"><label for="sec-007-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">SEC-008</span>
+        <h3 class="test-title">Accessing Another User's Conversations</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Conversation Privacy</div>
+      <div class="test-field"><strong>Objective:</strong> Verify users cannot access other users' conversations.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Two users in same organization; conversation created by user A.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Log in as user B</li>
+          <li>Attempt to access user A's conversation</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Conversation not found or access denied.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Conversation queries filtered by user ownership; 404 or 403.</div>
+      <div class="checkbox-row"><input type="checkbox" id="sec-008-pass"><label for="sec-008-pass">Passed</label> <input type="checkbox" id="sec-008-fail"><label for="sec-008-fail">Failed</label> <input type="checkbox" id="sec-008-blocked"><label for="sec-008-blocked">Blocked</label></div>
+    </div>
+
+    <!-- PART G -->
+    <section class="anchor" id="part-g"></section>
+    <h2>Part G — Integration Testing</h2>
+    <div class="info-box">
+      <p><strong>Google OAuth Integration:</strong> Gmail and Google Calendar integration is implemented for read-only data display in Daily Cockpit. Live integration testing requires Google Cloud project credentials and OAuth configuration.</p>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">INT-001</span>
+        <h3 class="test-title">OAuth Connection</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Google OAuth</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Google account can be connected via OAuth.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Google OAuth credentials configured; user authenticated.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /daily</li>
+          <li>Click "Connect Google account"</li>
+          <li>Complete Google OAuth consent flow</li>
+          <li>Verify redirect back to application</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Integration status shows "Connected" with Google email.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> OAuth callback processed; tokens stored backend-managed.</div>
+      <div class="checkbox-row"><input type="checkbox" id="int-001-pass"><label for="int-001-pass">Passed</label> <input type="checkbox" id="int-001-fail"><label for="int-001-fail">Failed</label> <input type="checkbox" id="int-001-blocked"><label for="int-001-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">INT-002</span>
+        <h3 class="test-title">Calendar Data Retrieval</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Google Calendar</div>
+      <div class="test-field"><strong>Objective:</strong> Verify calendar events appear in Daily Cockpit.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Google account connected; calendar events exist.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /daily</li>
+          <li>Review calendar events section</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Calendar events displayed with title, time, location, attendees.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Integration status endpoint returns calendar.connected=true; cockpit includes calendar_events.</div>
+      <div class="checkbox-row"><input type="checkbox" id="int-002-pass"><label for="int-002-pass">Passed</label> <input type="checkbox" id="int-002-fail"><label for="int-002-fail">Failed</label> <input type="checkbox" id="int-002-blocked"><label for="int-002-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">INT-003</span>
+        <h3 class="test-title">Email Data Retrieval</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Gmail</div>
+      <div class="test-field"><strong>Objective:</strong> Verify email messages appear in Daily Cockpit.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Google account connected; email messages exist.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /daily</li>
+          <li>Review recent email section</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Email messages displayed with snippet, date, labels.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Integration status endpoint returns gmail.connected=true; cockpit includes email_messages.</div>
+      <div class="checkbox-row"><input type="checkbox" id="int-003-pass"><label for="int-003-pass">Passed</label> <input type="checkbox" id="int-003-fail"><label for="int-003-fail">Failed</label> <input type="checkbox" id="int-003-blocked"><label for="int-003-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">INT-004</span>
+        <h3 class="test-title">Disconnection</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Google OAuth</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Google account can be disconnected.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Google account connected.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Navigate to /daily</li>
+          <li>Click "Disconnect Google"</li>
+          <li>Confirm disconnection</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Integration status shows "Not connected"; calendar/email sections hidden.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Tokens cleared; integration status returns connected=false.</div>
+      <div class="checkbox-row"><input type="checkbox" id="int-004-pass"><label for="int-004-pass">Passed</label> <input type="checkbox" id="int-004-fail"><label for="int-004-fail">Failed</label> <input type="checkbox" id="int-004-blocked"><label for="int-004-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">INT-005</span>
+        <h3 class="test-title">Mocked vs Live Integration</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Integration Verification</div>
+      <div class="test-field"><strong>Objective:</strong> Distinguish verified live integration from mocked behavior.</div>
+      <div class="test-field"><strong>Preconditions:</strong> N/A</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Verify whether real Google OAuth tokens are being used</li>
+          <li>Confirm calendar/email data comes from Google API (not mock data)</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Real Google account email displayed (not placeholder).</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Integration status from actual Google API responses.</div>
+      <div class="test-field"><strong>Note:</strong> If Google credentials are not configured, integration tests cannot be performed live.</div>
+      <div class="checkbox-row"><input type="checkbox" id="int-005-pass"><label for="int-005-pass">Passed</label> <input type="checkbox" id="int-005-fail"><label for="int-005-fail">Failed</label> <input type="checkbox" id="int-005-blocked"><label for="int-005-blocked">Blocked</label></div>
+    </div>
+
+    <!-- PART H -->
+    <section class="anchor" id="part-h"></section>
+    <h2>Part H — Frontend Testing</h2>
+
+    <div class="card">
+      <h3>H.1 Page-by-Page Testing</h3>
+      <table>
+        <tr><th>Page</th><th>Route</th><th>Access</th><th>States to Test</th></tr>
+        <tr><td>Landing</td><td>/</td><td>Public</td><td>Loading, success, responsive</td></tr>
+        <tr><td>Signin</td><td>/login</td><td>Public</td><td>Loading, success, error, validation</td></tr>
+        <tr><td>Signup</td><td>/register</td><td>Public</td><td>Loading, success, error, validation</td></tr>
+        <tr><td>Onboarding</td><td>/onboarding</td><td>Admin</td><td>Loading, success, error, validation</td></tr>
+        <tr><td>Password Change</td><td>/change-password</td><td>Authenticated</td><td>Loading, success, error, validation</td></tr>
+        <tr><td>Admin Dashboard</td><td>/admin/overview</td><td>Admin</td><td>Loading, success, empty, error</td></tr>
+        <tr><td>Admin Workspaces</td><td>/admin/workspaces</td><td>Admin</td><td>Loading, success, empty, error, form</td></tr>
+        <tr><td>Admin Employees</td><td>/admin/employees</td><td>Admin</td><td>Loading, success, empty, error, form</td></tr>
+        <tr><td>Admin Organization</td><td>/admin/organization</td><td>Admin</td><td>Loading, success, error, form</td></tr>
+        <tr><td>Admin Memory</td><td>/admin/memory</td><td>Admin</td><td>Loading, success, empty, error, search, form</td></tr>
+        <tr><td>Admin Settings</td><td>/admin/settings</td><td>Admin</td><td>Loading, success, error</td></tr>
+        <tr><td>Admin Audit</td><td>/admin/audit</td><td>Admin</td><td>Loading, success, empty, pagination</td></tr>
+        <tr><td>Employee Dashboard</td><td>/employee</td><td>Employee</td><td>Loading, success, empty</td></tr>
+        <tr><td>Daily Workspace</td><td>/daily</td><td>Employee</td><td>Loading, success, empty, error, date navigation</td></tr>
+        <tr><td>Assistant</td><td>/assistant</td><td>Employee</td><td>Loading, success, empty, error, message send</td></tr>
+        <tr><td>Memory</td><td>/memory</td><td>Authenticated</td><td>Loading, success, empty, error, search, form</td></tr>
+        <tr><td>Work</td><td>/work</td><td>Employee</td><td>Loading, success, empty, error, form, link</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>H.2 UI State Testing</h3>
+      <table>
+        <tr><th>State</th><th>Expected Behavior</th><th>Pages</th></tr>
+        <tr><td>Initial loading</td><td>Loading indicator displayed; no content shown</td><td>All pages</td></tr>
+        <tr><td>Successful state</td><td>Data displayed; actions available</td><td>All pages</td></tr>
+        <tr><td>Empty state</td><td>Empty message displayed; create/action button shown</td><td>Memory, Work, Admin lists</td></tr>
+        <tr><td>Error state</td><td>Alert displayed; retry option available</td><td>All pages</td></tr>
+        <tr><td>Form validation</td><td>Inline validation errors; submit disabled until valid</td><td>Forms (memory, work, employee, org)</td></tr>
+        <tr><td>Navigation</td><td>Correct routes; active state indicated</td><td>All pages</td></tr>
+        <tr><td>Responsive</td><td>Layout adapts to mobile/tablet/desktop</td><td>All pages</td></tr>
+        <tr><td>Authentication</td><td>Unauthenticated users redirected to /login</td><td>All protected pages</td></tr>
+        <tr><td>Authorization</td><td>Unauthorized users see 403 or redirected</td><td>Admin pages (for Employee)</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>H.3 Responsive Behavior</h3>
+      <ul>
+        <li>Desktop (1024px+): Full layout with sidebar navigation (Admin) or header navigation (Employee).</li>
+        <li>Tablet (768px-1023px): Sidebar hidden on Admin; navigation adapts.</li>
+        <li>Mobile (<768px): Collapsed header; stack-based layouts; touch-friendly targets (≥44px).</li>
+      </ul>
+    </div>
+
+    <!-- PART I -->
+    <section class="anchor" id="part-i"></section>
+    <h2>Part I — Failure and Recovery Testing</h2>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">FAIL-001</span>
+        <h3 class="test-title">Backend Unavailable</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Failure Handling</div>
+      <div class="test-field"><strong>Objective:</strong> Verify frontend handles backend unavailability gracefully.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Stop the backend server</li>
+          <li>Attempt API calls from frontend</li>
+          <li>Restart backend and verify recovery</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Error messages displayed; no crash.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> N/A (backend stopped).</div>
+      <div class="checkbox-row"><input type="checkbox" id="fail-001-pass"><label for="fail-001-pass">Passed</label> <input type="checkbox" id="fail-001-fail"><label for="fail-001-fail">Failed</label> <input type="checkbox" id="fail-001-blocked"><label for="fail-001-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">FAIL-002</span>
+        <h3 class="test-title">Database Unavailable</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Database Failure</div>
+      <div class="test-field"><strong>Objective:</strong> Verify backend returns 503 when database is unavailable.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Make database inaccessible</li>
+          <li>Attempt authenticated API calls</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Error message displayed (503).</div>
+      <div class="test-field"><strong>Expected Backend:</strong> SQLAlchemyError caught; 503 returned; error logged.</div>
+      <div class="checkbox-row"><input type="checkbox" id="fail-002-pass"><label for="fail-002-pass">Passed</label> <input type="checkbox" id="fail-002-fail"><label for="fail-002-fail">Failed</label> <input type="checkbox" id="fail-002-blocked"><label for="fail-002-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">FAIL-003</span>
+        <h3 class="test-title">Redis Unavailable</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Redis Failure</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Redis unavailability does not break the application.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Redis not implemented.</div>
+      <div class="test-field"><strong>Expected Result:</strong> Not applicable — Redis is not wired into the application.</div>
+      <div class="checkbox-row"><input type="checkbox" id="fail-003-pass"><label for="fail-003-pass">Passed</label> <input type="checkbox" id="fail-003-fail"><label for="fail-003-fail">Failed</label> <input type="checkbox" id="fail-003-blocked"><label for="fail-003-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">FAIL-004</span>
+        <h3 class="test-title">LLM Provider Unavailable</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> AI Resilience</div>
+      <div class="test-field"><strong>Objective:</strong> Verify LLM provider failure does not crash the application.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Make LLM provider unreachable</li>
+          <li>Send a message via Assistant</li>
+          <li>Verify error is returned gracefully</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Error message displayed; application continues working.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Circuit breaker opens; ProviderUnavailableError returned; Langfuse records failure.</div>
+      <div class="checkbox-row"><input type="checkbox" id="fail-004-pass"><label for="fail-004-pass">Passed</label> <input type="checkbox" id="fail-004-fail"><label for="fail-004-fail">Failed</label> <input type="checkbox" id="fail-004-blocked"><label for="fail-004-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">FAIL-005</span>
+        <h3 class="test-title">Langfuse Unavailable</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Observability Failure Isolation</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Langfuse unavailability does not break AI execution.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Make Langfuse unreachable (or remove credentials)</li>
+          <li>Send a message via Assistant</li>
+          <li>Verify AI response is still received</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> AI response displayed normally.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Langfuse calls caught and logged; LLM execution continues; no exception propagated.</div>
+      <div class="checkbox-row"><input type="checkbox" id="fail-005-pass"><label for="fail-005-pass">Passed</label> <input type="checkbox" id="fail-005-fail"><label for="fail-005-fail">Failed</label> <input type="checkbox" id="fail-005-blocked"><label for="fail-005-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">FAIL-006</span>
+        <h3 class="test-title">Logfire Unavailable</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Observability Failure Isolation</div>
+      <div class="test-field"><strong>Objective:</strong> Verify Logfire unavailability does not break backend execution.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Make Logfire unreachable (or remove credentials)</li>
+          <li>Make API calls</li>
+          <li>Verify API responses are still returned</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> API responses received normally.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> Logfire calls caught and logged; API execution continues; no exception propagated.</div>
+      <div class="checkbox-row"><input type="checkbox" id="fail-006-pass"><label for="fail-006-pass">Passed</label> <input type="checkbox" id="fail-006-fail"><label for="fail-006-fail">Failed</label> <input type="checkbox" id="fail-006-blocked"><label for="fail-006-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">FAIL-007</span>
+        <h3 class="test-title">Network Interruption</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Network Resilience</div>
+      <div class="test-field"><strong>Objective:</strong> Verify frontend handles network interruption gracefully.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Disconnect network temporarily</li>
+          <li>Attempt actions</li>
+          <li>Reconnect and verify recovery</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Error messages; retry options; no data loss on reconnect.</div>
+      <div class="checkbox-row"><input type="checkbox" id="fail-007-pass"><label for="fail-007-pass">Passed</label> <input type="checkbox" id="fail-007-fail"><label for="fail-007-fail">Failed</label> <input type="checkbox" id="fail-007-blocked"><label for="fail-007-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">FAIL-008</span>
+        <h3 class="test-title">Expired Authentication</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Session Expiry</div>
+      <div class="test-field"><strong>Objective:</strong> Verify expired JWT is rejected and user is redirected to login.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Wait for JWT expiry (or manipulate token)</li>
+          <li>Attempt API call</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Redirect to /login.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> 401 Unauthorized.</div>
+      <div class="checkbox-row"><input type="checkbox" id="fail-008-pass"><label for="fail-008-pass">Passed</label> <input type="checkbox" id="fail-008-fail"><label for="fail-008-fail">Failed</label> <input type="checkbox" id="fail-008-blocked"><label for="fail-008-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">FAIL-009</span>
+        <h3 class="test-title">Invalid Requests</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Input Validation</div>
+      <div class="test-field"><strong>Objective:</strong> Verify invalid requests return appropriate errors.</div>
+      <div class="test-field"><strong>User Actions:</strong>
+        <ol class="step-list">
+          <li>Submit forms with invalid data</li>
+          <li>Make API calls with invalid parameters</li>
+        </ol>
+      </div>
+      <div class="test-field"><strong>Expected Frontend:</strong> Validation error messages displayed.</div>
+      <div class="test-field"><strong>Expected Backend:</strong> 400 Bad Request with error detail.</div>
+      <div class="checkbox-row"><input type="checkbox" id="fail-009-pass"><label for="fail-009-pass">Passed</label> <input type="checkbox" id="fail-009-fail"><label for="fail-009-fail">Failed</label> <input type="checkbox" id="fail-009-blocked"><label for="fail-009-blocked">Blocked</label></div>
+    </div>
+
+    <div class="test-card">
+      <div class="test-header">
+        <span class="test-id">FAIL-010</span>
+        <h3 class="test-title">Background Job Failure</h3>
+      </div>
+      <div class="test-field"><strong>Feature:</strong> Background Jobs</div>
+      <div class="test-field"><strong>Objective:</strong> Verify background job failures are handled.</div>
+      <div class="test-field"><strong>Preconditions:</strong> Background jobs not implemented.</div>
+      <div class="test-field"><strong>Expected Result:</strong> Not applicable — no background job runner active.</div>
+      <div class="checkbox-row"><input type="checkbox" id="fail-010-pass"><label for="fail-010-pass">Passed</label> <input type="checkbox" id="fail-010-fail"><label for="fail-010-fail">Failed</label> <input type="checkbox" id="fail-010-blocked"><label for="fail-010-blocked">Blocked</label></div>
+    </div>
+
+    <!-- PART J -->
+    <section class="anchor" id="part-j"></section>
+    <h2>Part J — Final Acceptance Checklist</h2>
+
+    <div class="card">
+      <h3>J.1 Acceptance Categories</h3>
+      <table>
+        <tr><th>Category</th><th>Test IDs</th><th>Status</th><th>Evidence</th></tr>
+        <tr><td>Authentication</td><td>ADM-001, ADM-003, EMP-001, EMP-002, SEC-006, SEC-007, FAIL-008</td><td><span class="badge badge-not-tested">Not Tested</span></td><td></td></tr>
+        <tr><td>Authorization</td><td>SEC-001, SEC-002, SEC-003, SEC-004, SEC-005, SEC-008</td><td><span class="badge badge-not-tested">Not Tested</span></td><td></td></tr>
+        <tr><td>Organization Isolation</td><td>SEC-003, ADM-002, ADM-005</td><td><span class="badge badge-not-tested">Not Tested</span></td><td></td></tr>
+        <tr><td>Workspace Isolation</td><td>SEC-002, EMP-004, ADM-006, ADM-007, ADM-008</td><td><span class="badge badge-not-tested">Not Tested</span></td><td></td></tr>
+        <tr><td>Admin Workflows</td><td>ADM-001 through ADM-012</td><td><span class="badge badge-not-tested">Not Tested</span></td><td></td></tr>
+        <tr><td>Employee Workflows</td><td>EMP-001 through EMP-012</td><td><span class="badge badge-not-tested">Not Tested</span></td><td></td></tr>
+        <tr><td>AI Workflows</td><td>AI-001 through AI-007</td><td><span class="badge badge-not-tested">Not Tested</span></td><td></td></tr>
+        <tr><td>Memory</td><td>ADM-009, ADM-010, EMP-008, AI-005</td><td><span class="badge badge-not-tested">Not Tested</span></td><td></td></tr>
+        <tr><td>Tasks and Commitments</td><td>EMP-009, AI-006</td><td><span class="badge badge-not-tested">Not Tested</span></td><td></td></tr>
+        <tr><td>Integrations</td><td>INT-001 through INT-005</td><td><span class="badge badge-not-tested">Not Tested</span></td><td></td></tr>
+        <tr><td>Redis and Background Jobs</td><td>FAIL-003, FAIL-010</td><td><span class="badge badge-not-tested">Not Tested</span></td><td></td></tr>
+        <tr><td>Observability</td><td>FAIL-005, FAIL-006, AI-007</td><td><span class="badge badge-not-tested">Not Tested</span></td><td></td></tr>
+        <tr><td>Frontend</td><td>Part H (all pages)</td><td><span class="badge badge-not-tested">Not Tested</span></td><td></td></tr>
+        <tr><td>Backend</td><td>All API endpoint tests</td><td><span class="badge badge-not-tested">Not Tested</span></td><td></td></tr>
+        <tr><td>Database</td><td>All database state verification checks</td><td><span class="badge badge-not-tested">Not Tested</span></td><td></td></tr>
+        <tr><td>Error Handling</td><td>FAIL-001 through FAIL-009</td><td><span class="badge badge-not-tested">Not Tested</span></td><td></td></tr>
+        <tr><td>Security</td><td>Part F (all security tests)</td><td><span class="badge badge-not-tested">Not Tested</span></td><td></td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>J.2 Final Test Report Template</h3>
+      <table>
+        <tr><th>Test ID</th><th>Status</th><th>Actual Result</th><th>Expected Result</th><th>Evidence / Screenshot</th><th>Issue Description</th><th>Severity</th><th>Follow-up Action</th></tr>
+        <tr><td>ADM-001</td><td><span class="badge badge-not-tested">Not Tested</span></td><td></td><td>User registered; JWT issued</td><td></td><td></td><td></td><td></td></tr>
+        <tr><td>ADM-002</td><td><span class="badge badge-not-tested">Not Tested</span></td><td></td><td>Organization created</td><td></td><td></td><td></td><td></td></tr>
+        <tr><td>EMP-001</td><td><span class="badge badge-not-tested">Not Tested</span></td><td></td><td>Employee logged in</td><td></td><td></td><td></td><td></td></tr>
+        <tr><td>AI-001</td><td><span class="badge badge-not-tested">Not Tested</span></td><td></td><td>AI response received; Langfuse trace</td><td></td><td></td><td></td><td></td></tr>
+        <tr><td>SEC-001</td><td><span class="badge badge-not-tested">Not Tested</span></td><td></td><td>403 Forbidden for Admin routes</td><td></td><td></td><td></td><td></td></tr>
+        <!-- Add rows as needed for additional tests -->
+      </table>
+      <p class="muted">Status values: Not Tested, Passed, Failed, Blocked, Partially Verified. Do not mark tests as passed automatically.</p>
+    </div>
+
+    <div class="card">
+      <h3>J.3 Features That Could Not Be Documented or Tested</h3>
+      <ul>
+        <li><strong>Redis and background jobs:</strong> Not implemented — no Redis connection or job runner.</li>
+        <li><strong>Google Calendar write actions:</strong> Read-only in Daily Cockpit; no approval workflow.</li>
+        <li><strong>Gmail send actions:</strong> Read-only in Daily Cockpit; no priority classification or send approvals.</li>
+        <li><strong>Daily conversations:</strong> Referenced as unavailable in Daily Cockpit UI.</li>
+        <li><strong>Morning briefings:</strong> Referenced as unavailable in Daily Cockpit UI.</li>
+        <li><strong>Admin conversational assistance API:</strong> Memory page notes "no API yet".</li>
+        <li><strong>Semantic memory search:</strong> Lexical search only; pgvector installed but unused for search.</li>
+        <li><strong>Live Langfuse/Logfire dashboards:</strong> Require external accounts and credentials not in repository.</li>
+        <li><strong>Live Google OAuth:</strong> Requires Google Cloud project credentials not in repository.</li>
+      </ul>
+    </div>
+  </main>
+
+  <footer>
+    ActFlow — Complete End-to-End Testing Guide · Version 1.0 · Generated 2026-11-11 · Based on implemented repository at C:\Actflow
+  </footer>
+
+  <button class="back-to-top" id="backToTop" title="Back to top">↑</button>
+
+  <script>
+    document.getElementById('backToTop').addEventListener('click', () => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    window.addEventListener('scroll', () => {
+      const btn = document.getElementById('backToTop');
+      if (window.scrollY > 300) btn.classList.add('visible');
+      else btn.classList.remove('visible');
+    });
+  </script>
+  </div>
+</body>
+</html>

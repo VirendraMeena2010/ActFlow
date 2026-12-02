@@ -525,6 +525,14 @@ Evaluate whether assembled context:
 - Distinguishes current from historical records.
 - Fits within the context budget.
 
+## 8.6 Deterministic Lexical Memory Baseline
+
+`backend/tests/memory/test_memory_api.py::test_deterministic_lexical_retrieval_evaluation_and_query_safety` defines a controlled corpus for preferences, initiatives and supplier obligations. It checks stemming, strongest term coverage, irrelevant/stopword queries, source/category/time filters, rank order and query safety in owned PostgreSQL schemas.
+
+`test_context.py` separately checks untrusted references, private/inactive/expired exclusions, detected keyed-conflict uncertainty, context bounds and stale grounded history. API/concurrency tests cover isolation, provenance, corrections, supersession, deletion and rollback.
+
+These are deterministic regressions, not live-model benchmarks, hallucination scores, semantic Recall@K or production certification. Semantic/synonym retrieval, unkeyed conflicts and model-based task/tool/action evaluation remain unfinished; no external-provider success is inferred.
+
 # 9. WORKFLOW-LEVEL EVALUATION
 
 Agent-level correctness does not guarantee end-to-end workflow correctness.

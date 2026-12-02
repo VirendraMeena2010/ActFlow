@@ -251,6 +251,46 @@ ActFlow/
 
 This is the intended organizational direction. Actual directories and module names must be verified against the current repository before implementation.
 
+## 4.1 Local development
+
+ActFlow uses one Python virtual environment at the repository root and a separate Node.js
+dependency tree for the frontend.
+
+```powershell
+# Backend dependencies and checks
+uv sync --all-packages --all-groups
+uv run --directory backend python -m app.main
+
+# Frontend dependencies and development server
+cd frontend
+npm install
+npm run dev
+```
+
+The backend health endpoint is available at `http://localhost:8000/api/v1/health`.
+Local configuration templates are `backend/.env.example` and `frontend/.env.example`.
+
+## 4.2 Current Implemented Slices
+
+Existing authentication, organization/workspace/member management, LLM gateway and conversation foundations are preserved.
+
+- `/memory`: reviewed persistence, private/workspace/organization sharing, provenance/version inspection, correction, supersession, exclusion/restoration and hard deletion. Shared lexical context supports conversations; private facts never enter shared replies. Semantic/vector retrieval and automatic capture remain unfinished.
+- `/work`: manual tasks/commitments, independent lifecycle, responsibility/due/priority controls, explicit same-workspace links and archival. Own-message actions open review forms; uncertain statements do not become inferred obligations automatically.
+
+These are not claims that Gmail, Calendar, external tools/approvals, durable jobs, semantic evaluations or production deployment are finished. Current evidence and remaining scope are in `docs/Development_execution/TASKS.md` and `ACCEPTANCE_CRITERIA.md`.
+
+## 4.3 Safe Verification
+
+```powershell
+uv run --directory backend pytest tests -q
+uv run --directory backend mypy app
+npm --prefix frontend run test
+npm --prefix frontend run lint
+npm --prefix frontend run build
+```
+
+No-DB cases run without a database URL; integration requires explicit, verified local `ACTFLOW_TEST_DATABASE_URL`. Every case owns a separate schema and never resets public/shared data. A name containing `test` is insufficient evidence. See `docs/Engineering_standards/TESTING.md` and `frontend/e2e/README.md` for controlled verification; live model/OAuth/provider checks remain separate.
+
 # 5. Documentation Guide
 
 The `docs/` directory is the main reference for understanding and implementing ActFlow.

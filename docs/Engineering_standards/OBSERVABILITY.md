@@ -1078,8 +1078,8 @@ The following decisions require confirmation during implementation:
 | Error tracking platform | Sentry proposed |
 | Trace retention period | Open |
 | Log retention period | Open |
-| LLM prompt/response capture policy | Open |
-| Sensitive-data redaction implementation | Open |
+| LLM prompt/response capture policy | Explicit opt-in via `LANGFUSE_CAPTURE_CONTENT`; disabled by default. Workspaces must not enable capture without an appropriate data-handling decision. |
+| Sensitive-data redaction implementation | Open; captured content must be reviewed and redacted by callers before enabling in sensitive workspaces. |
 | Alerting and notification channels | Open |
 | Production SLO thresholds | Baseline required |
 | Observability infrastructure cost budget | Open |

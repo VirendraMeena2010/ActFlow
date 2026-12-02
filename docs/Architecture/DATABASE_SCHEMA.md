@@ -150,7 +150,7 @@ The logical database is divided into the following domains.
 
 | Domain | Main Entities |
 |---|---|
-| Identity | User, Organization, Membership |
+| Identity | User, Organization, Membership, Workspace Membership |
 | Workspace | Workspace, Daily Workspace |
 | Conversation | Conversation, Message |
 | Task | Task, Task Relationship |
@@ -174,6 +174,12 @@ The following diagram represents the proposed logical relationships.
 ORGANIZATION
     |
     +----< ORGANIZATION_MEMBERSHIP >---- USER
+    |
+    +----< WORKSPACE_MEMBERSHIP >---- USER
+    |         |
+    |         +----< WORKSPACE
+    |         |
+    |         +----< ORGANIZATION
     |
     +----< WORKSPACE
     |         |
@@ -232,6 +238,8 @@ Stores application user identity and profile information.
 | display_name | User's display name |
 | avatar_url | Optional profile image reference |
 | status | Account status |
+| password_hash | Protected bcrypt hash; never returned by APIs |
+| token_version | Nonnegative integer used to revoke previously issued JWTs |
 | created_at | Creation timestamp |
 | updated_at | Last update timestamp |
 | deleted_at | Optional deletion timestamp |
@@ -244,7 +252,7 @@ Stores application user identity and profile information.
 - Email changes must follow authentication-provider verification requirements.
 - Account deletion must respect retention and audit requirements.
 
-The exact authentication implementation remains undecided.
+The current implementation uses bcrypt and signed, expiring JWTs with required subject/issuance/expiry/version claims. Logout increments the persisted token version. Managed authentication-provider adoption remains a separate future decision; database execution of the token-version migration has not been performed in the restricted completion session.
 
 ## 5.2 Organizations
 
@@ -283,25 +291,30 @@ Defines the relationship between users and organizations.
 | user_id | Associated user |
 | role | Membership role |
 | status | Membership status |
+| can_create_workspaces | Explicit employee creation permission, false by default; never grants membership |
 | joined_at | Membership creation or activation time |
 | created_at | Record creation time |
 | updated_at | Last update time |
 
 ### Constraints
 
-- A user should not have duplicate active membership records for the same organization.
+- `UNIQUE(organization_id, user_id)` applies for the full membership lifetime. Rejoining reuses the removed/inactive row and requires a fresh explicit workspace assignment.
 - Membership must be checked before accessing organization-scoped data.
 - Removing a membership must revoke access without automatically deleting the organization's records.
 
 ### Roles
 
-Possible initial roles:
+Roles are exactly `admin` and `member`; there is no Owner. Exactly one active Admin is required for an active organization. Admin and employee identities cannot mix roles across organizations, including retained inactive/removed memberships. The partial unique Admin index and deferred authority/eligibility triggers are authored in `a1b3c5d7e9f0`; they are statically reviewed only, not executed. Legacy inconsistent roles/lifecycles deliberately fail migration preflight rather than being converted or backfilled (ADR-015).
 
-- Owner.
-- Admin.
-- Member.
+## 5.4 Workspace Memberships
 
-The exact role and permission matrix remains an open product decision.
+**Table:** `workspace_memberships`
+
+- UUID primary key; organization, workspace, employee user, nullable assigner, member role, lifecycle status, timezone-aware assignment/create/update/remove timestamps.
+- Lifetime `UNIQUE(organization_id, user_id)` allows one retained assignment row per employee/organization. Active access is conditional on active nondeleted user, organization, organization membership, and workspace membership.
+- Composite FK `(workspace_id, organization_id)` references unique workspace identity/scope; composite FK `(organization_id, user_id)` references unique organization membership.
+- Admin identities cannot have workspace memberships. Removal/deactivation revokes active access; reassignment/reactivation retains row identity and audits prior values.
+- Assignment migration `9a2c4e6f8b10` follows verified source head `7f1a2b3c4d5e`. No assignments or backfill are created by it. Graph, columns, constraints, FK target uniqueness, and indexes have offline/static tests; actual schema/constraint/concurrency verification is not performed.
 
 # 6. Workspace Domain
 
@@ -315,7 +328,7 @@ Represents a logical operational environment.
 |---|---|
 | id | Primary identifier |
 | organization_id | Owning organization |
-| workspace_type | Daily Workspace or General Assistant |
+| workspace_type | Retained daily/general metadata label; not an access/environment boundary |
 | name | Optional display name |
 | status | Workspace status |
 | timezone | Applicable timezone |
@@ -330,7 +343,7 @@ Represents a logical operational environment.
 | DAILY | Date-bound operational workspace |
 | GENERAL | Independent general assistant environment |
 
-The workspace type must be validated against a controlled set of values.
+These legacy labels remain validated for compatibility. An employee's single assigned workspace supports both independent General threads and date-bound Daily records; it does not require two assignments. Conversation type and the authorized Daily record determine the environment (ADR-015).
 
 ## 6.2 Daily Workspaces
 
@@ -352,10 +365,11 @@ Stores date-specific operational workspace information.
 
 ### Constraints
 
-- A Daily Workspace must reference a valid DAILY workspace.
+- A Daily Workspace references its workspace/organization pair and employee user, regardless of the workspace's legacy label. Its own `workspace_type='daily'` identifies the date-bound environment.
 - The same logical owner and operational date must not produce duplicate Daily Workspace records.
 - Initialization must be idempotent.
 - The operational date must be interpreted using the configured timezone.
+- `b2c4d6e8f0a1` replaces the legacy triple workspace FK, adds a unique day owner/scope target, and binds Daily conversations to that target. General conversations have no day ID; Daily threads require one. Ambiguous existing Daily threads fail preflight rather than receiving guessed dates/backfills. This migration is authored/static-tested only, not executed.
 
 ### Initialization Status
 
@@ -373,6 +387,47 @@ The exact state transitions should be defined in the workspace implementation.
 A Daily Workspace is not a conversation.
 
 It is the operational container for a specific date and may contain multiple conversations.
+
+## 6.3 Workspace Memberships
+
+**Table:** `workspace_memberships`
+
+Defines the relationship between users and workspaces within an organization.
+
+| Field | Purpose |
+|---|---|
+| id | Primary identifier |
+| organization_id | Owning organization |
+| workspace_id | Associated workspace |
+| user_id | Associated user |
+| role | Workspace membership role |
+| status | Membership status |
+| assigned_at | Assignment creation or activation time |
+| assigned_by | User who performed the assignment |
+| created_at | Record creation time |
+| updated_at | Last update time |
+
+### Constraints
+
+- **UNIQUE (organization_id, user_id):** Every employee must belong to exactly ONE workspace per organization. This constraint is enforced at the database level.
+- A workspace membership cannot reference a workspace from another organization — workspace_id and organization_id must be consistent.
+- Composite foreign key: (workspace_id, organization_id) must reference workspaces(id, organization_id) to enforce consistency.
+- Only authorized admins can create, update, or delete workspace memberships.
+- Workspace reassignment must be auditable through the audit domain.
+- Organization Owners do not receive automatic employee workspace assignments. An Owner may only receive a workspace membership through an explicit assignment if the product later supports that scenario.
+
+### Relationship to Organization Membership
+
+Workspace membership is distinct from organization membership. A user may belong to multiple organizations, with a separate workspace assignment in each organization. Organization membership grants access to the organization; workspace membership grants access to a specific workspace within that organization.
+
+### Roles
+
+Possible workspace membership roles:
+- Owner.
+- Admin.
+- Member.
+
+Organization roles must not automatically become workspace roles.
 
 # 7. Conversation Domain
 
@@ -482,6 +537,19 @@ Object storage selection remains open.
 
 # 8. Task Domain
 
+## Current Implementation (2026-11-07)
+
+ADR-014/migration `a7b9d3e5f1c2` adds separate `tasks`, `commitments` and `commitment_tasks`. The conceptual fields below remain broader product guidance.
+
+- Both records have required organization/workspace/creator, title, optional description/due, medium-default priority, backend source references, timestamps, archival marker and positive version counter.
+- Tasks add optional assignee/scheduled/completed time; commitments add required responsible owner, optional stakeholder text and fulfilled time.
+- Canonical task states are pending/in_progress/completed/cancelled; commitments pending/in_progress/fulfilled/cancelled. Database checks bind completion/fulfillment timestamps to their own terminal state, bound text/priorities and preserve provenance.
+- Due and scheduled timestamps are independent aware planning data; no schedule-before-due check is enforced. Overdue is derived from nonterminal status and due time.
+- Composite organization/workspace foreign keys enforce ownership. Unique scoped IDs support link foreign keys; unique task ID permits at most one commitment. Links and business-record parents use RESTRICT rather than silently erasing obligations.
+- Creator/responsible-owner references are RESTRICT pending offboarding policy; optional task assignment uses SET NULL. DELETE APIs archive and unlink transactionally, not physical database deletion.
+- Relationship writes lock commitment then tasks, require both versions, and increment both. Archival increments counterpart versions without propagating lifecycle. Audits retain identifiers/changed field names, not titles/descriptions or source content.
+- Upgrade does not rewrite memory or foundation records. Owned-schema downgrade to `f6a8c2d4e9b1` and head roundtrip preserves seeded memory, versions, identity, workspace, conversation, usage and audit data; non-isolated rollback requires an approved export strategy.
+
 ## 8.1 Tasks
 
 **Table:** `tasks`
@@ -557,6 +625,8 @@ This table is optional for the initial MVP if task dependencies are not in scope
 Constraints should prevent self-referencing relationships and duplicate relationship records.
 
 # 9. Commitment Domain
+
+See ADR-014/current implementation in Section 8. Suggested TODO/OPEN/BLOCKED/OVERDUE values below are not shipped aliases; product-defined states and derived overdue take precedence. Manual one-commitment-per-task links are implemented; automatic extraction/reminders and expanded cardinality are not.
 
 ## 9.1 Commitments
 
@@ -638,6 +708,17 @@ A commitment should not be marked fulfilled solely because one associated task i
 
 # 10. Persistent Memory Domain
 
+## Current Implementation (2026-11-07)
+
+Migration `f6a8c2d4e9b1` implements ADR-013 in `memory_records` and `memory_versions`. The conceptual schema below remains broader guidance; embeddings/autonomous candidates are not implemented.
+
+- Records contain organization, immutable scope, workspace/private-owner keys, creator, category, content/hash, summary/topic, source, server verification, status, validity, version and supersession.
+- Scope/ownership, category, source, verification, bounds, positive versions and validity are constrained. A composite workspace/organization foreign key uses an additive unique workspace ID/organization constraint.
+- Partial `NULLS NOT DISTINCT` unique indexes prevent active duplicate content/topics, including nullable scope keys. PostgreSQL 15+ is required; 16+ remains preferred.
+- A stored English `TSVECTOR`/GIN index derives from authoritative content/summary; corrections/deletion synchronize it transactionally without vector jobs.
+- Version snapshots have record/version uniqueness and cascading deletion. Hard deletion removes selected records/versions; content-free audits remain. Deleting independent superseded records nulls replacement lineage, not its content/lifecycle.
+- Upgrade adds only new tables/indexes and uniqueness implied by the workspace primary key. Downgrade removes new memory data/constraint while preserving foundations; non-isolated rollback requires an approved export strategy.
+
 ## 10.1 Memory Records
 
 **Table:** `memory_records`
@@ -667,34 +748,42 @@ Stores persistent business context.
 
 ### Memory Categories
 
-- FOUNDER_PROFILE.
-- BUSINESS_KNOWLEDGE.
-- RECENT_OPERATIONS.
-- EPHEMERAL_CONTEXT.
-
-### Memory Statuses
-
-Suggested states:
-
-- CANDIDATE.
-- ACTIVE.
-- SUPERSEDED.
-- EXCLUDED.
-- DELETED.
-
-The exact lifecycle and deletion semantics must be finalized in `MEMORY_ARCHITECTURE.md`.
+| Category | Purpose | Access Scope |
+|---|---|---|
+| ADMIN_PRIVATE | Organization Admin's private memory | Organization Admin only |
+| EMPLOYEE_PRIVATE | Employee's private memory | Employee owner only |
+| WORKSPACE_SHARED | Memory shared within a workspace | Authorized workspace employees |
+| ORGANIZATION_SHARED | Organization-wide knowledge | Authorized organization members |
 
 ### Memory Ownership
 
-Memory must support:
+Memory must support four access scopes:
 
-- Organization-level business knowledge.
-- User-specific profile information.
-- Authorized shared business context.
+| Scope | Owner | Read Access | Write Access |
+|---|---|---|---|
+| Admin Private | Organization Admin (one per organization) | Organization Admin only | Organization Admin only |
+| Employee Private | Individual employee | Individual employee only | Individual employee only |
+| Workspace-Shared | Workspace | Authorized workspace employees | Organization Admin only |
+| Organization-Shared | Organization | Authorized organization members | Organization Admin only |
+
+Only the Organization Admin has write permissions for Workspace-Shared and Organization-Shared memory.
 
 The system must distinguish ownership from access permission.
 
 An organization-owned memory record must not become visible to every organization member automatically if its sensitivity or access policy requires narrower access.
+
+Memory scope enforcement must be implemented through backend authorization and retrieval filtering, not through system prompts or frontend visibility alone.
+
+### Memory Ownership and Audit Fields
+
+The `memory_records` table must explicitly represent:
+
+- **organization_id**: Owning organization (enables organization-scoped Admin Private Memory).
+- **owner_user_id**: Individual user owner for private memories.
+- **created_by**: User who created the record (audit traceability).
+- **updated_by**: User who last modified the record (audit traceability).
+
+Existing memory records must preserve their current ownership and access boundaries. Records should not be silently reassigned during migration.
 
 ## 10.2 Memory Versions
 
@@ -1299,6 +1388,10 @@ Stores durable application-level background job state.
 
 The selected job framework may have its own internal queue tables. This application-level entity represents business-visible job tracking, not necessarily a replacement for framework internals.
 
+### Implemented MVP lifecycle record (NX-03-01)
+
+The current physical implementation is `background_job_runs` (see `backend/app/db/models/background_job.py` and its Alembic migration), not the broader proposed `background_jobs` shape above. It records the ARQ job ID, function name, organization and nullable workspace/user scope, status (`queued`, `in_progress`, `succeeded`, `failed`), attempt count, enqueue/start/finish timestamps, and a redacted error class. The workspace reference is bound to its organization through a composite foreign key; organization, workspace, and user ownership use `RESTRICT` deletion behavior. Error messages, job arguments, and payloads are deliberately not persisted. Scheduled workflow configuration and richer scheduling/priority metadata remain outside NX-03-01.
+
 ## 18.2 Scheduled Workflow Definitions
 
 **Table:** `scheduled_workflows` — proposed.
@@ -1414,7 +1507,9 @@ The following relationships establish the proposed entity model.
 | Parent | Child | Relationship |
 |---|---|---|
 | Organization | Membership | One-to-many |
+| Organization | Workspace Membership | One-to-many |
 | User | Membership | One-to-many |
+| User | Workspace Membership | One-to-many |
 | Organization | Workspace | One-to-many |
 | Workspace | Daily Workspace | One-to-zero-or-one for DAILY workspace |
 | Workspace | Conversation | One-to-many |
@@ -1485,6 +1580,7 @@ Important uniqueness requirements include:
 - Organization slug within its defined scope.
 - User authentication identity.
 - Organization-user membership.
+- **Organization-user workspace membership — UNIQUE (organization_id, user_id) enforcing exactly one workspace per employee per organization.**
 - Daily Workspace identity for an operational date and logical owner.
 - Message sequence number within a conversation.
 - External message identifier within an email account.
@@ -1930,15 +2026,17 @@ The following decisions must be resolved before the corresponding physical schem
 |---|---|---|
 | DB-001 | Authentication identity mapping | Open |
 | DB-002 | Organization membership and role model | Open |
-| DB-003 | Workspace ownership and sharing model | Requires finalization |
+| DB-003 | Workspace ownership and sharing model | **Finalized — workspace_memberships with UNIQUE(organization_id, user_id)** |
 | DB-004 | Exact Daily Workspace uniqueness scope | Requires finalization |
 | DB-005 | Conversation attachment storage | Open |
 | DB-006 | Email body storage and retention | Open |
 | DB-007 | Calendar attendee normalization | Open |
 | DB-008 | Commitment-task cardinality | Requires product decision |
-| DB-009 | Memory access and ownership model | Requires finalization |
+| DB-009 | Memory access and ownership model | **Finalized — four scopes: Admin Private (org-scoped, Admin-only write), Employee Private (individual-only), Workspace-Shared (employees read, Admin writes), Organization-Shared (members read, Admin writes)** |
 | DB-010 | Memory versioning and deletion behavior | Requires finalization |
 | DB-011 | Embedding model and dimensions | Open |
+| DB-012 | Workspace membership role inheritance | Open |
+| DB-013 | Owner automatic workspace assignment | **Resolved — Owner does not receive automatic employee workspace assignment** |
 | DB-012 | Vector index strategy | Open |
 | DB-013 | OAuth token storage mechanism | Security decision required |
 | DB-014 | Approval parameter fingerprint strategy | Open |
@@ -1950,6 +2048,41 @@ The following decisions must be resolved before the corresponding physical schem
 | DB-020 | Object storage provider | Open |
 
 These decisions should be tracked in `DECISIONS.md`.
+
+## 32.5 Safe Migration Strategy for Workspace Memberships
+
+Adding workspace memberships to an existing system requires careful data migration. The following constraints must be honored:
+
+### No automatic employee assignment for owners or admins
+
+Organization Owners and Admins must not automatically receive employee workspace memberships. They remain admin-only by default. An Owner may only receive a workspace membership through an explicit, audited assignment if the product later supports that scenario.
+
+### No arbitrary default workspace assignment
+
+Existing employees must not be arbitrarily assigned to a default workspace. Users who cannot be safely assigned automatically must remain unassigned until an authorized admin explicitly assigns them.
+
+### No loss of existing data
+
+All existing conversations, memories, tasks, commitments, integrations, and audit records must be preserved unchanged. The migration adds new workspace membership records without modifying existing business data.
+
+### No cross-workspace data exposure
+
+The migration must not create workspace memberships that would expose data across workspaces. Each membership links exactly one user to exactly one workspace within one organization.
+
+### Idempotent backfill design
+
+The backfill migration must be idempotent: running it multiple times must not create duplicate workspace memberships. The UNIQUE (organization_id, user_id) constraint guarantees this at the database level.
+
+### Migration rollback considerations
+
+Rollback must drop workspace membership records without affecting existing business data. Foreign key constraints with CASCADE on workspace_memberships → workspaces ensure that workspace deletion also removes associated memberships, but rolling back the workspace_memberships table creation must not cascade into workspaces, users, or organizations.
+
+### Migration ordering
+
+1. Create the workspace_memberships table with all constraints.
+2. Backfill workspace memberships for existing active organization members where a safe assignment can be determined.
+3. Leave unassigned users without workspace membership until explicit admin assignment.
+4. Update application code to enforce workspace membership validation.
 
 # 33. Relationship With Other Documentation
 
@@ -2057,6 +2190,104 @@ The database design is ready for physical implementation when:
 - Retention and deletion policies are explicitly decided.
 - Unresolved decisions are recorded.
 - The schema is consistent with `SYSTEM_DESIGN.md` and the product requirements.
+
+---
+
+# 36. Implemented Schema Additions (2026-11-27)
+
+Three tables were added or extended after this document's original design. Each entry records the *implemented* structure; migration revisions are listed so the physical state can be traced.
+
+## 36.1 `email_records` (NX-06-01)
+
+Bounded Gmail metadata plus the deterministic ActFlow classification. Message bodies and attachments are never stored.
+
+**Revisions:** created by `c6e8f0a2b4d1`; ownership key corrected by `e9b2c4d6f8a3`.
+
+| Field | Purpose |
+|---|---|
+| `id` | Primary identifier |
+| `organization_id` | Owning organization (FK, CASCADE) |
+| `user_id` | Mailbox owner (FK, CASCADE, **NOT NULL**) |
+| `gmail_id` | Provider message identifier |
+| `thread_id` | Provider thread identifier |
+| `sender`, `subject`, `snippet`, `date_header`, `internal_date` | Bounded display metadata |
+| `received_at` | Parsed receipt time, when the provider supplies one |
+| `category` | `awaiting_founders_action` / `awaiting_external_action` / `informational` |
+| `classification` | Classifier result and reasons (JSONB, metadata only) |
+| `content_fingerprint` | Fingerprint of the exact metadata the classifier reads |
+| `classified_at`, `synced_at` | Classification and synchronization timestamps |
+| `deleted_at` | Archival marker; reads exclude archived rows |
+
+**Uniqueness and ownership:** the key is `(organization_id, user_id, gmail_id)` (`uq_email_records_org_user_gmail`). The mailbox is part of the record's identity because the same Gmail message id can exist in two mailboxes of one organization (a message the two colleagues exchanged); an organization-wide key let whichever sync ran last take ownership and the other mailbox lost the row. An upsert never rewrites `user_id`. Rows with a NULL owner cannot be attributed to a mailbox and are unreachable by every read path, so `e9b2c4d6f8a3` removes them before making the column NOT NULL.
+
+**Indexes:** `(organization_id, user_id, synced_at)` for mailbox-scoped recency reads, `(organization_id, received_at)` for date-window reads.
+
+**Deletion behavior:** deleting an organization cascades to its email records; deleting a user cascades to that mailbox's records, because `user_id` is part of the identity and a NOT NULL column cannot be nulled.
+
+## 36.2 `memory_record_embeddings` (NX-05-01)
+
+Durable retrieval representations of memory records (ADR-003). `memory_records` stays authoritative; an embedding is never a fact on its own.
+
+**Revisions:** created by `a3c5e7f9b1d2` (requires the `vector` extension).
+
+| Field | Purpose |
+|---|---|
+| `id` | Primary identifier |
+| `memory_record_id` | FK to `memory_records`, CASCADE, **unique** |
+| `version_number` | Memory-record version the embedding was generated for (`> 0`) |
+| `content_fingerprint` | Content hash the embedding was generated from |
+| `model` | Embedding model (`text-embedding-3-small`, default) |
+| `embedding` | `vector(1536)` |
+| `created_at`, `updated_at` | Timestamps |
+
+**Indexes:** HNSW `vector_cosine_ops` on `embedding` for approximate nearest-neighbour search; btree on `content_fingerprint`.
+
+**Consistency:** search joins `memory_records` and requires `version_number` *and* `content_fingerprint` to match, plus `status = 'active'`, `deleted_at IS NULL` and an active validity window. A stale embedding therefore cannot be returned, and a deleted or superseded record disappears from semantic retrieval. Writes are version-guarded (`WHERE version_number <= EXCLUDED.version_number`) so a slow embedding cannot overwrite fresher content.
+
+**Deletion behavior:** the memory record's foreign key cascades, and supersede/delete invalidate the embedding inside the same transaction that changes the record.
+
+**Extension requirement:** the migration fails with an explicit error if `CREATE EXTENSION vector` is unavailable. No alternative persistent store is substituted.
+
+## 36.3 `action_executions` ownership columns (NX-04-01 / H-2)
+
+**Revisions:** added by `d7f9a1c3e5b2`.
+
+| Field | Purpose |
+|---|---|
+| `execution_user_id` | The user whose Google integration performed the execution (FK `users`, SET NULL) |
+| `integration_id` | The Google integration (mailbox) used for the execution (FK `google_integrations`, SET NULL, indexed) |
+
+**Purpose:** reconciliation must search the mailbox that actually sent a message. Before this revision the executing mailbox was not recorded, so a reconciliation could search the caller's account instead and report a sent message as absent.
+
+**Migration behavior:** both columns are nullable and are **not backfilled**. Ownership cannot be inferred from a past execution record, and the reconciliation path refuses (`409 reconciliation_owner_unavailable`) when either column is NULL rather than guessing. `SET NULL` preserves history if a user or integration is later removed, which also makes reconciliation fail safe.
+
+## 36.4 `gmail_sync_states` continuation columns (NX-06-02)
+
+**Revisions:** added by `b4d8e2f6a1c9`.
+
+A Gmail synchronization invocation reads a bounded number of pages. Before this revision an unfinished read could only refuse to advance the checkpoint, so every retry repeated the same window and a large mailbox never progressed. The row now stores the provider's continuation for the page that was *not* read.
+
+| Field | Purpose |
+|---|---|
+| `history_id` | Durable checkpoint: the newest provider history cursor whose changes are fully persisted |
+| `continuation_mode` | `full` (a mailbox listing) or `incremental` (a history query) |
+| `continuation_token` | The provider's `nextPageToken` for the next unread page |
+| `continuation_cursor` | The `startHistoryId` an incremental token was issued against; required to reissue that same query |
+| `continuation_checkpoint` | The checkpoint to commit when the read completes (for a full listing, the profile `historyId` captured before the first page) |
+| `continuation_started_at` | When the pending read began; used to discard a continuation whose token and baseline can no longer be trusted |
+| `sync_errors_count` | Consecutive/recent failure counter surfaced as an integration notification |
+
+**Constraint:** `ck_gmail_sync_states_continuation` requires mode and token to be present or absent together, and restricts the mode to the two known values. A token without a mode (or vice versa) could never be resumed and must not exist.
+
+**Semantics that matter:**
+
+- The continuation is **not** a checkpoint. It describes one specific provider query and is cleared in the same transaction that advances (or deliberately abstains from advancing) `history_id`.
+- It is written only **after** the pages already read are committed. A crash between the two loses progress but can never skip records.
+- A resume of a full listing commits the stored `continuation_checkpoint`, never a freshly read head, so changes that arrived during the scan are replayed rather than missed.
+- A continuation is discarded when it cannot be proven replayable: unknown mode, an incremental token without its query cursor, or a `continuation_started_at` older than the configured freshness window.
+- A committed checkpoint can never be lowered by a slower, interleaved sync.
+
+**Migration behavior:** every column is nullable and nothing is backfilled. Existing rows simply have no pending read and behave as before.
 
 ---
 

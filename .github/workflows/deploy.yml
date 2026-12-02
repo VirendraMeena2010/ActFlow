@@ -1,0 +1,202 @@
+name: Deploy
+
+# Production is never deployed automatically: the `production` environment must
+# be protected with required reviewers in repository settings, so this job
+# pauses for an explicit human approval. Staging deploys automatically from
+# main once images are published.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Existing image tag to redeploy (rollback). Empty = current commit SHA."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  build-images:
+    name: Build and publish images
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      image_tag: ${{ steps.meta.outputs.image_tag }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Resolve image tag
+        id: meta
+        run: |
+          set -euo pipefail
+          tag="${{ inputs.image_tag }}"
+          if [ -z "$tag" ]; then
+            tag="${GITHUB_SHA::12}"
+          fi
+          echo "image_tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # A rollback (workflow_dispatch with an explicit image_tag) must never
+      # rebuild or re-push that tag: tags are immutable references to one image,
+      # and overwriting one would silently change what staging/production pull.
+      - name: Build and push backend image
+        if: inputs.image_tag == ''
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/Dockerfile
+          target: runtime
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ github.repository }}/backend:${{ steps.meta.outputs.image_tag }}
+            ${{ env.REGISTRY }}/${{ github.repository }}/backend:staging
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+      - name: Build and push frontend image
+        if: inputs.image_tag == ''
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ github.repository }}/frontend:${{ steps.meta.outputs.image_tag }}
+            ${{ env.REGISTRY }}/${{ github.repository }}/frontend:staging
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+  deploy-staging:
+    name: Deploy to staging
+    needs: [build-images]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Deploy the resolved image tag
+        env:
+          TAG: ${{ needs.build-images.outputs.image_tag }}
+          BACKEND_IMAGE: ${{ env.REGISTRY }}/${{ github.repository }}/backend:${{ needs.build-images.outputs.image_tag }}
+          FRONTEND_IMAGE: ${{ env.REGISTRY }}/${{ github.repository }}/frontend:${{ needs.build-images.outputs.image_tag }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DEPLOY_HOST:-}" ] || [ -z "${DEPLOY_SSH_KEY:-}" ]; then
+            echo "::error::DEPLOY_HOST/DEPLOY_SSH_KEY are not configured for the staging environment. Configure the staging target before deploying; nothing was deployed."
+            exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          if [ -n "${DEPLOY_KNOWN_HOSTS:-}" ]; then
+            printf '%s\n' "$DEPLOY_KNOWN_HOSTS" >> ~/.ssh/known_hosts
+          else
+            echo "::warning::DEPLOY_KNOWN_HOSTS is not set; trusting a scanned host key."
+            ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          fi
+          echo "Deploying immutable tag $TAG"
+          # The host runs the same compose stack as development. The image
+          # reference carries the exact tag, so staging and production run the
+          # image that was built and published for this commit (or the tag a
+          # rollback asked for), never a locally rebuilt one. Migrations run
+          # before the application is rolled.
+          ssh -o StrictHostKeyChecking=yes -i ~/.ssh/id_deploy "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd '$DEPLOY_PATH' && export ACTFLOW_BACKEND_IMAGE='$BACKEND_IMAGE' ACTFLOW_FRONTEND_IMAGE='$FRONTEND_IMAGE' && docker compose pull && docker compose up -d --wait postgres redis && docker compose --profile maintenance run --rm --no-deps migrate && docker compose up -d --wait"
+      - name: Smoke test staging readiness
+        env:
+          STAGING_URL: ${{ vars.STAGING_URL }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            if curl -fsS "${STAGING_URL%/}/health/ready" > /dev/null; then
+              echo "staging is ready"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::staging did not become ready within 150s"
+          exit 1
+
+  deploy-production:
+    name: Deploy to production (requires approval)
+    needs: [build-images, deploy-staging]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Repository setting: the `production` environment must have required
+    # reviewers. Without that protection this job still runs only after a human
+    # starts the workflow or merges to main, never on a timer.
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL }}
+    steps:
+      - name: Require explicit production approval context
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.image_tag }}" ]; then
+            echo "Redeploying existing tag ${{ inputs.image_tag }} (rollback path)."
+          else
+            echo "Deploying tag ${{ needs.build-images.outputs.image_tag }}."
+          fi
+      - uses: actions/checkout@v5
+      - name: Deploy to production
+        env:
+          TAG: ${{ inputs.image_tag || needs.build-images.outputs.image_tag }}
+          BACKEND_IMAGE: ${{ env.REGISTRY }}/${{ github.repository }}/backend:${{ inputs.image_tag || needs.build-images.outputs.image_tag }}
+          FRONTEND_IMAGE: ${{ env.REGISTRY }}/${{ github.repository }}/frontend:${{ inputs.image_tag || needs.build-images.outputs.image_tag }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DEPLOY_HOST:-}" ] || [ -z "${DEPLOY_SSH_KEY:-}" ]; then
+            echo "::error::Production deploy target is not configured. Nothing was deployed."
+            exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          if [ -n "${DEPLOY_KNOWN_HOSTS:-}" ]; then
+            printf '%s\n' "$DEPLOY_KNOWN_HOSTS" >> ~/.ssh/known_hosts
+          else
+            echo "::warning::DEPLOY_KNOWN_HOSTS is not set; trusting a scanned host key."
+            ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          fi
+          echo "Deploying immutable tag $TAG"
+          ssh -o StrictHostKeyChecking=yes -i ~/.ssh/id_deploy "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd '$DEPLOY_PATH' && export ACTFLOW_BACKEND_IMAGE='$BACKEND_IMAGE' ACTFLOW_FRONTEND_IMAGE='$FRONTEND_IMAGE' && docker compose pull && docker compose up -d --wait postgres redis && docker compose --profile maintenance run --rm --no-deps migrate && docker compose up -d --wait"
+      - name: Verify production readiness
+        env:
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            if curl -fsS "${PRODUCTION_URL%/}/health/ready" > /dev/null; then
+              echo "production is ready"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::production did not become ready; roll back with workflow_dispatch and the previous image_tag"
+          exit 1

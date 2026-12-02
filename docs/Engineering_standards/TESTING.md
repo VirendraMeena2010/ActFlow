@@ -36,6 +36,19 @@ The testing strategy must verify:
 
 The goal is to establish confidence that ActFlow behaves predictably under normal conditions, edge cases, failures, and adversarial inputs.
 
+## Restricted Offline Verification
+
+When database access, live services, or dotenv-file access are prohibited, do not run bare pytest, migration commands, live integration suites, E2E server helpers, or ordinary application startup. Use the reviewed bootstrap from `C:\Actflow\backend`:
+
+```powershell
+& "C:\Actflow\.venv\Scripts\python.exe" -I -S -B "C:\Actflow\backend\tests\offline.py" -q
+& "C:\Actflow\.venv\Scripts\python.exe" -I -S -B "C:\Actflow\backend\tests\offline.py" --typecheck
+```
+
+The bootstrap removes inherited service/proof configuration, disables dotenv/SDK network initialization before imports, excludes DB/live-service files before collection, deselects live cases in reviewed mixed modules, and blocks actual database/socket/process/protected-file I/O. A caught I/O guard still fails the run. New test files require explicit safety review/manifest inclusion. It is accidental-I/O protection, not a hostile-code security sandbox.
+
+Record passed, failed, skipped, deselected, and pre-import-excluded counts separately. A passing mocked API/lifespan test does not verify production startup, PostgreSQL persistence, migration execution, Redis, provider credentials, concurrency under a real database, or external service behavior. Static migration tests parse source/ORM metadata and never invoke upgrade/downgrade functions.
+
 # 2. Testing Principles
 
 ## 2.1 Test Business Behavior, Not Just Implementation
@@ -239,6 +252,20 @@ Tests should use an isolated test database.
 
 Test data must not be written to production.
 
+### Implemented Isolation Harness
+
+Database cases require explicit `ACTFLOW_TEST_DATABASE_URL`; without it they skip while no-DB tests still run. There is no fallback to application `DATABASE_URL`. A name containing `test` does not prove isolation.
+
+`backend/tests/database.py::isolated_database()` verifies the actual loopback host/port, database/OID, role and search path before creating a unique owned schema. ORM/API/independent sessions reuse that schema. Cleanup checks its generated name, marker, OID and owner before dropping only that schema. `drop_all()` and public/shared resets are prohibited; unverifiable cleanup fails closed.
+
+Use `migrate=True` for Alembic head and `bind_database(application, engine)` for API tests. Supplied-connection migrations and version tables remain scoped; default application-engine connections are blocked. Fresh temporary PostgreSQL clusters are preferred for complete integration runs.
+
+The controlled browser runner `python -m tests.e2e_server` uses the same ownership checks, blocks its default engine and model calls, and exposes test-only ownership headers. Real-API cases require `E2E_CONTROLLED_API=1` and verify headers before creating data; results do not certify live models/OAuth/providers. PowerShell commands are in `frontend/e2e/README.md`.
+
+For CI Docker port forwarding, `tests.ci_database` inspects the exact `ACTFLOW_TEST_POSTGRES_CONTAINER_ID` supplied by the job: image/digest, running health, credentials, published port, network and fresh anonymous data volume. A read-only query binds the actual cluster. It exports the paired `ACTFLOW_TEST_EXPECTED_SERVER_ADDRESS` and `ACTFLOW_TEST_EXPECTED_SYSTEM_IDENTIFIER`; partial/malformed pairs fail closed, and every connection matches both before mutations. Neither arbitrary private addresses nor names containing `test` are accepted as proof. Native runs without the pair stay strict-loopback and do not require `pg_control_system()` access.
+
+`tests.e2e_runner` supervises direct Python/Node child processes with bounded readiness/test budgets and cleanup, runs six controlled real-API cases separately from four intercepted-API cases, and refuses occupied ports or inconsistent URLs. Hosted CI execution is separate evidence from locally verified helper/runner behavior.
+
 ## 5.4 Redis Integration Tests
 
 Verify:
@@ -315,6 +342,8 @@ Changes to request and response structures must be validated against the documen
 Breaking changes must be identified before release.
 
 # 7. Database and Migration Testing
+
+The scenario-level procedure for verifying the schema, migrations and database-only guarantees against a controlled PostgreSQL instance is `POSTGRES_VERIFICATION.md`. It is prepared but has **not** been executed; offline tests are never a substitute for it.
 
 ## 7.1 Schema Integrity
 

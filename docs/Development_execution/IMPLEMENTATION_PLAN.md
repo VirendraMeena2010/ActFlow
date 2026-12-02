@@ -95,17 +95,18 @@ The proposed implementation is divided into 12 phases.
 | Phase | Name | Main Outcome |
 |---|---|---|
 | 0 | Project Foundation | Working development infrastructure |
-| 1 | Identity & Workspace Foundation | Secure user and workspace boundaries |
+| 1 | Identity, Organization & Workspace Foundation | Secure user identity, organization membership, workspace membership with one-workspace-per-employee-per-organization |
 | 2 | Core Domain Foundation | Tasks, commitments, conversations, and business entities |
 | 3 | Conversation Environments | Daily Workspace and General Assistant |
-| 4 | Memory System | Persistent, inspectable business memory |
+| 4 | Memory System | Four-scope memory (Admin Private, Employee Private, Workspace-Shared, Organization-Shared) |
 | 5 | Daily Operational Intelligence | Daily Cockpit and scheduled workflows |
 | 6 | Email Intelligence | Email retrieval, classification, and drafting |
 | 7 | Calendar & Meeting Intelligence | Calendar context and meeting preparation |
-| 8 | AI Orchestration | Integrated agent workflows and tool execution |
+| 8 | AI Orchestration | Integrated agent workflows and role-aware context assembly |
 | 9 | Controlled Action Execution | Approved email and calendar operations |
-| 10 | Reliability & Production Readiness | Security, performance, recovery, and monitoring |
-| 11 | MVP Validation & Release | Complete MVP acceptance and release |
+| 10 | Admin Portal | Organization Admin Portal — employee management, workspace management, invitations, organization memory |
+| 11 | Reliability & Production Readiness | Security, performance, recovery, and monitoring |
+| 12 | MVP Validation & Release | Complete MVP acceptance and release |
 
 The order represents the recommended implementation sequence. Some low-risk activities can proceed in parallel after their dependencies are established.
 
@@ -213,7 +214,9 @@ Implement:
 
 - Workspace entity.
 - Workspace ownership.
-- User-to-workspace relationship.
+- **Workspace Membership entity (`workspace_memberships`) with UNIQUE (organization_id, user_id).**
+- Every employee belongs to exactly ONE workspace per organization.
+- Organization Owner does not receive automatic employee workspace assignment.
 - Workspace-level authorization.
 - Workspace-scoped data access.
 
@@ -228,10 +231,13 @@ Implement centralized authorization checks for:
 - Conversations.
 - Tasks.
 - Commitments.
-- Memory.
+- Memory (four scopes: Admin Private, Employee Private, Workspace-Shared, Organization-Shared).
 - Approvals.
+- Administrative operations (Owner and Admin only).
 
 Do not rely exclusively on frontend visibility rules.
+
+Do not permit a permanent organization-membership fallback as a substitute for workspace membership validation.
 
 ## 5.4 Security Foundation
 
@@ -435,14 +441,14 @@ Refer to `MEMORY_ARCHITECTURE.md`.
 
 ## 8.1 Memory Foundation
 
-Implement the four conceptual memory layers:
+Implement the four memory scopes defined in `MEMORY_ARCHITECTURE.md`:
 
-1. Founder Profile.
-2. Business Knowledge.
-3. Recent Operations.
-4. Ephemeral Context.
+1. **Admin Private** — Organization Admin only, organization-scoped.
+2. **Employee Private** — Individual employee only.
+3. **Workspace-Shared** — Authorized workspace employees read; Organization Admin writes.
+4. **Organization-Shared** — Authorized organization members read; Organization Admin writes.
 
-Each layer should have defined retrieval and persistence behavior.
+Each scope should have defined retrieval and persistence behavior with backend-enforced authorization.
 
 ## 8.2 Memory Persistence
 
@@ -980,11 +986,56 @@ Record:
 
 ---
 
-# 14. Phase 10 — Reliability & Production Readiness
+# 14. Phase 10 — Admin Portal
+
+**Objective:** Implement the separate Organization Admin Portal experience with backend-enforced authorization.
+
+## 14.1 Admin Portal Backend
+
+Implement:
+
+- Admin-only routes and authorization (Owner and Admin only).
+- Employee management endpoints (CRUD, role changes, ownership transfer).
+- Workspace management endpoints (templates, custom workspaces, workspace assignments).
+- Organization memory management endpoints (read-write for Organization-Shared Memory).
+- Audit event listing for admin audit trail.
+- Organization settings endpoints.
+
+## 14.2 Admin Portal Frontend
+
+Implement separate UI routes under `/admin/*`:
+
+- Admin Dashboard — organization overview with metrics.
+- Employee Management — member CRUD, role changes, ownership transfer.
+- Workspace Management — templates and custom workspace creation.
+- Invitations — invitation lifecycle management.
+- Organization Memory Management — list, create, supersede, delete org-scoped memories.
+- Audit History — audit event listing.
+
+## 14.3 Authorization
+
+All Admin Portal routes require Owner or Admin role on the backend.
+
+Frontend routing is not a security boundary.
+
+## 14.4 Exit Criteria
+
+- Admin Portal accessible only to Owners and Admins.
+- Employee management operations available in admin UI.
+- Workspace template and custom workspace creation available.
+- Organization memory management available for admins.
+- Audit history visible to admins.
+- Employees cannot access admin routes.
+
+**Deliverable:** Separate Admin Portal experience.
+
+---
+
+# 15. Phase 11 — Reliability & Production Readiness
 
 **Objective:** Validate the complete system under realistic operational conditions.
 
-## 14.1 Observability
+## 15.1 Observability
 
 Complete:
 
@@ -997,7 +1048,7 @@ Complete:
 - Operational dashboards.
 - Important alerts.
 
-## 14.2 Reliability
+## 15.2 Reliability
 
 Validate:
 
@@ -1009,7 +1060,7 @@ Validate:
 - AI provider fallback.
 - External action reconciliation.
 
-## 14.3 Security Review
+## 15.3 Security Review
 
 Review:
 
@@ -1023,7 +1074,7 @@ Review:
 - Approval enforcement.
 - Sensitive data handling.
 
-## 14.4 Performance Optimization
+## 15.4 Performance Optimization
 
 Measure:
 
@@ -1037,7 +1088,7 @@ Measure:
 
 Optimize demonstrated bottlenecks rather than introducing unnecessary infrastructure.
 
-## 14.5 Deployment Readiness
+## 15.5 Deployment Readiness
 
 Complete:
 
@@ -1049,7 +1100,7 @@ Complete:
 - Backup and recovery strategy.
 - Operational documentation.
 
-## 14.6 Exit Criteria
+## 15.6 Exit Criteria
 
 - Critical reliability tests pass.
 - Security review is completed.
@@ -1062,11 +1113,11 @@ Complete:
 
 ---
 
-# 15. Phase 11 — MVP Validation & Release
+# 16. Phase 12 — MVP Validation & Release
 
 **Objective:** Validate that the product meets its intended MVP requirements.
 
-## 15.1 Product Validation
+## 16.1 Product Validation
 
 Review the product against:
 
@@ -1148,8 +1199,9 @@ flowchart TD
     I --> J["Phase 9: Controlled Action Execution"]
     G --> J
     H --> J
-    J --> K["Phase 10: Reliability & Production Readiness"]
-    K --> L["Phase 11: MVP Validation & Release"]
+    J --> K["Phase 10: Admin Portal"]
+    K --> L["Phase 11: Reliability & Production Readiness"]
+    L --> M["Phase 12: MVP Validation & Release"]
 </CodeBlock>
 
 This dependency map is a planning model. Implementation may overlap where interfaces and dependencies are already stable.
